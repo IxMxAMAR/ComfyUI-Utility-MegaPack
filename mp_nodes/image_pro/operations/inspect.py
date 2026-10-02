@@ -69,7 +69,7 @@ def palette_extract(self, image, n_colors=5):
     pil = tensor_to_pil(image).convert("RGB")
     quantized = pil.quantize(colors=int(n_colors), method=2)
     palette_bytes = quantized.getpalette()  # length 768
-    used_indices = sorted({px for px in quantized.getdata()})[:n_colors]
+    used_indices = [i for i, count in enumerate(quantized.histogram()) if count][:n_colors]
     colors = []
     for idx in used_indices:
         r, g, b = palette_bytes[idx * 3], palette_bytes[idx * 3 + 1], palette_bytes[idx * 3 + 2]

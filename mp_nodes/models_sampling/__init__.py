@@ -9,6 +9,7 @@ from mp_nodes.models_sampling.operations import (  # noqa: E402, F401
     model_intel,
     resolution,
     seed_sampling,
+    model_resolution,
 )
 
 

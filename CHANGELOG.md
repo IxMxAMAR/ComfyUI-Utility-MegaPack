@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] — 2026-10-02
+
+### Added
+
+- `model_resolution_pick` (Models & Sampling): width/height presets listed by
+  the model authors — SD 1.5 (512x512), the seven Qwen-Image aspect ratios,
+  and Wan 2.1/2.2 14B (1280x720) and Wan 2.2 TI2V-5B (1280x704 / 704x1280).
+
+### Changed
+
+- Sampler and scheduler pickers (`sampler_pick`, `scheduler_pick`,
+  `sampler_params_bundle`) now offer every sampler and scheduler in current
+  ComfyUI, including `euler_cfg_pp`, `res_multistep`, `er_sde`, `seeds_2`,
+  `sa_solver`, `cfgpp_ud10_ab`, `uni_pc_bh2`, `linear_quadratic` and
+  `kl_optimal`. Existing selections are unchanged.
+- Pillow requirement widened to `>=10.0,<13` so the pack installs alongside
+  Pillow 12.
+
+### Fixed
+
+- `latent_upscale_smart` and `latent_pad_crop` failed on 5D video latents
+  `(B, C, T, H, W)`; they now resize/pad the last two dimensions of any
+  latent.
+- `palette_extract` no longer uses `Image.getdata()`, deprecated in Pillow
+  12.1.
+
 ## [0.3.1] — 2026-05-17
 
 Two user-reported bugs from v0.3.0:

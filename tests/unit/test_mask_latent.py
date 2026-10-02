@@ -139,3 +139,15 @@ class TestLatentOps:
     def test_upscale_smart_4x_bicubic(self, latent_a):
         out = run("latent_upscale_smart", latent=latent_a, scale=4.0)[1]
         assert out["samples"].shape == (1, 4, 32, 32)
+
+    def test_upscale_smart_video_latent(self):
+        s = torch.arange(2 * 4 * 3 * 8 * 8, dtype=torch.float32).reshape(2, 4, 3, 8, 8)
+        out = run("latent_upscale_smart", latent={"samples": s}, scale=2.0)[1]
+        assert out["samples"].shape == (2, 4, 3, 16, 16)
+
+    def test_pad_crop_video_latent(self):
+        s = torch.ones((1, 16, 5, 8, 8))
+        out = run("latent_pad_crop", latent={"samples": s}, target_h=12, target_w=4, fill_value=0.0)[1]
+        assert out["samples"].shape == (1, 16, 5, 12, 4)
+        assert out["samples"][0, 0, 0, 6, 2] == 1.0
+        assert out["samples"][0, 0, 0, 0, 0] == 0.0

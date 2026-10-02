@@ -7,7 +7,7 @@ from .. import op
 
 
 def _samples_of(latent) -> torch.Tensor:
-    """ComfyUI latents are dicts with a 'samples' tensor of shape (B, C, H, W)."""
+    """ComfyUI latents are dicts with a 'samples' tensor of shape (B, C, H, W), or (B, C, T, H, W) for video models."""
     if isinstance(latent, dict) and "samples" in latent:
         return latent["samples"]
     raise ValueError("latent must be a dict with key 'samples' (a tensor)")
@@ -109,7 +109,9 @@ def latent_upscale_smart(self, latent, scale=1.5):
     method = "bilinear" if scale <= 2.0 else "bicubic"
     new_h = max(1, int(round(s.shape[-2] * scale)))
     new_w = max(1, int(round(s.shape[-1] * scale)))
-    out = F.interpolate(s, size=(new_h, new_w), mode=method, align_corners=False)
+    # Every leading dim is independent for a spatial resize, so fold them into channels (handles 5D video latents).
+    out = F.interpolate(s.reshape(1, -1, *s.shape[-2:]), size=(new_h, new_w), mode=method, align_corners=False)
+    out = out.reshape(*s.shape[:-2], new_h, new_w)
     return (_with_samples(latent, out),)
 
 
@@ -168,8 +170,8 @@ def latent_nan_guard(self, latent, on_nan="raise"):
 )
 def latent_pad_crop(self, latent, target_h=64, target_w=64, fill_value=0.0):
     s = _samples_of(latent)
-    B, C, H, W = s.shape
-    out = torch.full((B, C, target_h, target_w), float(fill_value), dtype=s.dtype, device=s.device)
+    H, W = s.shape[-2:]
+    out = torch.full((*s.shape[:-2], target_h, target_w), float(fill_value), dtype=s.dtype, device=s.device)
 
     src_top = max(0, (H - target_h) // 2)
     src_left = max(0, (W - target_w) // 2)
@@ -178,6 +180,6 @@ def latent_pad_crop(self, latent, target_h=64, target_w=64, fill_value=0.0):
     copy_h = min(H, target_h)
     copy_w = min(W, target_w)
 
-    out[:, :, dst_top:dst_top + copy_h, dst_left:dst_left + copy_w] = \
-        s[:, :, src_top:src_top + copy_h, src_left:src_left + copy_w]
+    out[..., dst_top:dst_top + copy_h, dst_left:dst_left + copy_w] = \
+        s[..., src_top:src_top + copy_h, src_left:src_left + copy_w]
     return (_with_samples(latent, out),)

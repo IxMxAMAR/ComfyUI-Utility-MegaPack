@@ -174,3 +174,42 @@ class TestOpaqueOutputs:
         assert out[0] is None
         assert out[1] is None
         assert out[2] is None
+
+
+class TestModelResolution:
+    def test_qwen_image_16_9(self):
+        out = run("model_resolution_pick", model_preset="Qwen-Image — 16:9 1664x928")
+        assert (out[5], out[6]) == (1664, 928)
+        assert out[8]["preset"] == "Qwen-Image — 16:9 1664x928"
+
+    def test_sd15_native(self):
+        out = run("model_resolution_pick", model_preset="SD 1.5 — 512x512")
+        assert (out[5], out[6]) == (512, 512)
+
+    def test_wan_5b_portrait(self):
+        out = run("model_resolution_pick", model_preset="Wan 2.2 TI2V-5B — 720P portrait 704x1280")
+        assert (out[5], out[6]) == (704, 1280)
+
+    def test_widget_appended_last_and_does_not_shadow_aspect_ratio_preset(self):
+        optional = ModelsSamplingNode.INPUT_TYPES()["optional"]
+        assert list(optional)[-1] == "model_preset"
+        assert "16:9" in optional["preset"][0]
+
+    def test_every_preset_dimension_is_positive(self):
+        from mp_nodes.models_sampling.operations.model_resolution import _MODEL_RESOLUTIONS
+        assert all(w > 0 and h > 0 for w, h in _MODEL_RESOLUTIONS.values())
+
+
+class TestSamplerLists:
+    def test_samplers_include_current_core_names(self):
+        from mp_nodes.models_sampling.operations.seed_sampling import _SAMPLERS
+        for name in ("euler_cfg_pp", "res_multistep", "er_sde", "sa_solver", "cfgpp_ud10_ab", "uni_pc_bh2"):
+            assert name in _SAMPLERS
+        assert len(_SAMPLERS) == len(set(_SAMPLERS))
+
+    def test_schedulers_include_current_core_names(self):
+        from mp_nodes.models_sampling.operations.seed_sampling import _SCHEDULERS
+        assert "linear_quadratic" in _SCHEDULERS and "kl_optimal" in _SCHEDULERS
+
+    def test_new_scheduler_passes_through(self):
+        assert run("scheduler_pick", scheduler="kl_optimal")[3] == "kl_optimal"
