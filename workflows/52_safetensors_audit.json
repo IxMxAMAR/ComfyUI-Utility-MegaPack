@@ -451,7 +451,7 @@
       ],
       "size": [
         320,
-        88
+        188
       ],
       "flags": {},
       "order": 5,
@@ -522,9 +522,9 @@
       "title": "Discover",
       "bounding": [
         35,
-        -1,
+        -9,
         370,
-        886
+        894
       ],
       "color": "#3F789E",
       "font_size": 24,
@@ -534,9 +534,9 @@
       "title": "Fingerprint",
       "bounding": [
         435,
-        -1,
+        -9,
         370,
-        886
+        894
       ],
       "color": "#3F789E",
       "font_size": 24,
@@ -546,9 +546,9 @@
       "title": "Metadata",
       "bounding": [
         835,
-        -1,
+        -9,
         370,
-        886
+        894
       ],
       "color": "#3F789E",
       "font_size": 24,
@@ -558,9 +558,9 @@
       "title": "Report",
       "bounding": [
         1235,
-        -1,
+        -9,
         770,
-        1442
+        1450
       ],
       "color": "#3F789E",
       "font_size": 24,

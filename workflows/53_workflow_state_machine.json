@@ -354,7 +354,7 @@
       ],
       "size": [
         320,
-        88
+        188
       ],
       "flags": {},
       "order": 4,
@@ -390,11 +390,11 @@
       "type": "ShowText|pysssss",
       "pos": [
         1260,
-        198
+        298
       ],
       "size": [
         320,
-        88
+        188
       ],
       "flags": {},
       "order": 5,
@@ -430,11 +430,11 @@
       "type": "ShowText|pysssss",
       "pos": [
         1260,
-        336
+        536
       ],
       "size": [
         320,
-        88
+        188
       ],
       "flags": {},
       "order": 6,
@@ -505,9 +505,9 @@
       "title": "Counter",
       "bounding": [
         35,
-        -1,
+        -9,
         370,
-        938
+        946
       ],
       "color": "#3F789E",
       "font_size": 24,
@@ -517,9 +517,9 @@
       "title": "Gate",
       "bounding": [
         435,
-        -1,
+        -9,
         370,
-        938
+        946
       ],
       "color": "#3F789E",
       "font_size": 24,
@@ -529,9 +529,9 @@
       "title": "Switch",
       "bounding": [
         835,
-        -1,
+        -9,
         370,
-        938
+        946
       ],
       "color": "#3F789E",
       "font_size": 24,
@@ -541,9 +541,9 @@
       "title": "Output",
       "bounding": [
         1235,
-        -1,
+        -9,
         370,
-        450
+        758
       ],
       "color": "#3F789E",
       "font_size": 24,
