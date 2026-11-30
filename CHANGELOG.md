@@ -5,6 +5,44 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] — 2026-11-30
+
+### Changed
+
+- File inputs are now limited to ComfyUI's input, output and temp folders.
+  This covers `prompt_from_file`, the `load_image_*` ops, `fs_*` ops,
+  `watch_folder_next`, `system_stats` (`disk_path`), `save_image_with_manifest`
+  and `save_images_zip`. Paths are resolved through symlinks before the check,
+  relative paths start in the input folder (save nodes use the output folder),
+  and glob patterns cannot use `..` or point outside those folders.
+- `safetensors_metadata`, `model_fingerprint`, `lora_extract_triggers` and
+  `list_installed_models` accept paths inside ComfyUI's model folders as well.
+  `safetensors_metadata` now reports the file name instead of the full path,
+  and `metadata_json` from the image loaders reports the file name only.
+- Out-of-bounds paths now raise a `ValueError` ("path must be inside ComfyUI's
+  input, output or temp folder") instead of `PermissionError`.
+- Presets (`preset_save` / `preset_load`) are stored in
+  `<ComfyUI>/user/utility_megapack_presets` instead of
+  `~/.cache/comfyui-utility-megapack/presets`. Copy existing presets over to
+  keep using them. Preset names may only contain letters, digits, spaces, `_`,
+  `-` and `.`.
+- The pack now uses package-relative imports and no longer edits `sys.path`;
+  the shared image conversion helpers moved to `mp_nodes/shared`.
+
+- Dependency ranges now match current ComfyUI: `cryptography>=42,<47` and
+  `simpleeval>=1.0,<2`.
+
+### Removed
+
+- The `UTILITY_MEGAPACK_ALLOW_ARBITRARY_PATHS` and `UTILITY_MEGAPACK_PRESET_DIR`
+  environment variables, and the user's home folder as an allowed location.
+
+### Packaging
+
+- `.comfyignore` keeps tests and JavaScript dev tooling (`package.json`,
+  `package-lock.json`, `vitest.config.js`, `node_modules/`) out of the
+  published archive.
+
 ## [0.4.0] — 2026-10-02
 
 ### Added
@@ -231,7 +269,7 @@ This release fixes a critical loader bug from 0.1.1 plus 6 issues surfaced by an
 - **`'nodes' is not a package` at ComfyUI startup.** v0.1.1 attempted to fix the import error by injecting our package directory into `sys.path`, but ComfyUI's core ships its own `nodes.py` module. Since `sys.modules['nodes']` was already populated with ComfyUI's `nodes.py` (a single-file module), our absolute imports like `from nodes.smoke import ...` resolved to that module and failed because it has no `.smoke` attribute. **Fix:** renamed internal packages from `nodes/` → `mp_nodes/` and `shared/` → `mp_shared/` so our path injection cannot shadow ComfyUI core.
 
 ### Fixed — Security
-- **`http_post` no longer reads unbounded responses into memory.** Previous version called `requests.post(...)` and checked `len(resp.content)` after the full body buffered. v0.1.2 streams with `iter_content` and enforces the 50 MB cap mid-stream, matching `http_get`. (DoS protection.)
+- **`http_post` no longer reads unbounded responses into memory.** Previously the full response body was buffered before the size was checked. v0.1.2 streams with `iter_content` and enforces the 50 MB cap mid-stream, matching `http_get`. (DoS protection.)
 - **AES key derivation switched from HKDF (no work factor) to PBKDF2-HMAC-SHA256 with 600,000 iterations and a random per-encryption salt.** Ciphertext format is now base64(salt[16] ‖ nonce[12] ‖ tag+ct). Old v0.1.x ciphertexts are not decryptable by 0.1.2+.
 - **`fs_mkdir`, `fs_copy`, `fs_move`, `fs_delete` now reject paths outside the allow-list** (ComfyUI input/output/temp + user home). Override with `UTILITY_MEGAPACK_ALLOW_ARBITRARY_PATHS=1` if needed. Closes a host-wide read/write/delete vulnerability when ComfyUI is exposed over a network.
 

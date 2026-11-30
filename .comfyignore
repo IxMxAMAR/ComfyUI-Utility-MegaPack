@@ -1,0 +1,10 @@
+tests/
+conftest.py
+pytest.ini
+test_*.py
+.github/
+package.json
+package-lock.json
+node_modules/
+vitest.config.js
+web/__tests__/
