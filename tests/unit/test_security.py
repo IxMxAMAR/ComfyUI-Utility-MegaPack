@@ -101,7 +101,10 @@ class TestPathConfinement:
 
     def test_glob_pattern_cannot_escape(self, comfy_dirs):
         from mp_nodes.io_workflow.operations.filesystem import _confined_glob
-        for pattern in ("../*", "a/../../*", os.path.join(os.path.dirname(comfy_dirs["input"]), "*"), "C:/*", "/*"):
+        patterns = ["../*", "a/../../*", os.path.join(os.path.dirname(comfy_dirs["input"]), "*"), "/*"]
+        if os.name == "nt":
+            patterns.append("C:/*")  # an ordinary folder name on POSIX
+        for pattern in patterns:
             with pytest.raises(ValueError, match="must be inside ComfyUI"):
                 _confined_glob(pattern)
 
@@ -116,7 +119,10 @@ class TestPathConfinement:
             return realpath(path, *a, **k)
 
         monkeypatch.setattr(filesystem.os.path, "realpath", guarded)
-        for unc in (r"\\host\share\x", "//host/share/x", r"\\?\UNC\host\share\x"):
+        uncs = ["//host/share/x"]
+        if os.name == "nt":
+            uncs += [r"\\host\share\x", r"\\?\UNC\host\share\x"]  # backslash is a filename character on POSIX
+        for unc in uncs:
             with pytest.raises(ValueError, match="must be inside ComfyUI"):
                 filesystem._require_confined(unc)
         with pytest.raises(ValueError, match="must be inside ComfyUI"):
