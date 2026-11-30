@@ -404,7 +404,7 @@
         "Node name for S&R": "UtilMegaPack_IOWorkflow"
       },
       "widgets_values": [
-        "notify_webhook",
+        "notify_console",
         "(use pack default)",
         "",
         true,
@@ -419,7 +419,7 @@
         "",
         "",
         "_",
-        "https://httpbin.org/post",
+        "",
         30,
         "{}",
         "{}",
@@ -579,7 +579,7 @@
         0
       ]
     },
-    "description": "List installed model files, compute a fingerprint for the first one, extract its metadata, then notify a webhook with the combined audit report.",
+    "description": "List installed model files, compute a fingerprint for the first one, extract its metadata, then print the audit report to the console.",
     "title": "MegaPack \u2014 Safetensors Model Audit",
     "tier": 2,
     "pack": "ComfyUI-Utility-MegaPack"
