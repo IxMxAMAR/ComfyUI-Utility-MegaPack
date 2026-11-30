@@ -108,15 +108,50 @@ class TestPathConfinement:
     def test_unc_path_rejected_before_realpath(self, comfy_dirs, monkeypatch):
         from mp_nodes.io_workflow.operations import filesystem
 
-        def fail(_path):
-            raise AssertionError("realpath called on an unconfined path")
+        realpath = filesystem.os.path.realpath
 
-        monkeypatch.setattr(filesystem.os.path, "realpath", fail)
+        def guarded(path, *a, **k):
+            if "host" in str(path):
+                raise AssertionError("realpath called on an unconfined path")
+            return realpath(path, *a, **k)
+
+        monkeypatch.setattr(filesystem.os.path, "realpath", guarded)
         for unc in (r"\\host\share\x", "//host/share/x", r"\\?\UNC\host\share\x"):
             with pytest.raises(ValueError, match="must be inside ComfyUI"):
                 filesystem._require_confined(unc)
         with pytest.raises(ValueError, match="must be inside ComfyUI"):
             filesystem._confined_glob("//host/share/*")
+
+    def test_unc_root_allows_paths_under_it(self, monkeypatch):
+        from mp_nodes.io_workflow.operations import filesystem
+        if os.name != "nt":
+            pytest.skip("Windows-only")
+        dirs = {"input": r"\\nas\comfy\input", "output": r"\\nas\comfy\output", "temp": r"\\nas\comfy\temp"}
+        monkeypatch.setattr(filesystem, "_comfy_dirs", lambda: dirs)
+        monkeypatch.setattr(filesystem.os.path, "realpath", lambda p, *a, **k: p)  # no share to resolve in tests
+        assert filesystem._confined_real("x.png") == r"\\nas\comfy\input\x.png"
+        assert filesystem._confined_real(r"\\other\share\x.png") is None
+
+    def test_delete_and_move_act_on_the_link_not_its_target(self, comfy_dirs, monkeypatch):
+        from mp_nodes.io_workflow.operations import filesystem
+        target = os.path.join(comfy_dirs["input"], "target.txt")
+        link = os.path.join(comfy_dirs["input"], "link.txt")
+        for p in (target, link):
+            with open(p, "w") as f:
+                f.write("x")
+        realpath = filesystem.os.path.realpath
+
+        def resolve(p, *a, **k):  # stand-in for a symlink: link.txt resolves to target.txt
+            return realpath(target) if os.path.normcase(str(p)) == os.path.normcase(link) else realpath(p, *a, **k)
+
+        monkeypatch.setattr(filesystem.os.path, "realpath", resolve)
+        filesystem.fs_delete(None, link)
+        assert not os.path.exists(link) and os.path.exists(target)
+        with open(link, "w") as f:
+            f.write("x")
+        moved = os.path.join(comfy_dirs["input"], "moved.txt")
+        filesystem.fs_move(None, link, moved)
+        assert os.path.exists(moved) and os.path.exists(target) and not os.path.exists(link)
 
     def test_glob_empty_pattern_matches_nothing(self, comfy_dirs):
         from mp_nodes.io_workflow.operations.filesystem import _confined_glob

@@ -40,10 +40,8 @@ def _confined_real(target: str, base: str = "input", extra_roots=()) -> str | No
     if drive and not tail.startswith(("/", "\\")):
         return None  # drive-relative ("C:name") is ambiguous, never resolve it
     # Lexical pre-check: realpath opens a handle on Windows, so a UNC path
-    # would contact its host before containment is known.
+    # outside the roots would contact its host before containment is known.
     joined = os.path.abspath(os.path.join(_comfy_dirs()[base], target))
-    if os.path.splitdrive(joined)[0].startswith(("\\\\", "//")):
-        return None
     lexical_roots = [os.path.abspath(r) for r in [*_comfy_dirs().values(), *extra_roots] if r]
     if not _under_any(joined, [*lexical_roots, *_confined_roots(extra_roots)]):
         return None
@@ -73,6 +71,15 @@ def _require_confined(path: str, base: str = "input", extra_roots=()) -> str:
     if real is None:
         raise ValueError(_OUTSIDE_MSG)
     return real
+
+
+def _require_confined_entry(path: str, base: str = "input") -> str:
+    """Confine the parent folder only, so the op acts on a link itself rather than its target."""
+    joined = os.path.abspath(os.path.join(_comfy_dirs()[base], path))
+    name = os.path.basename(joined)
+    if not name:
+        raise ValueError(_OUTSIDE_MSG)
+    return os.path.join(_require_confined(os.path.dirname(joined), base), name)
 
 
 def _confined_glob(pattern: str, base: str = "input", recursive: bool = False, extra_roots=()) -> list[str]:
@@ -185,8 +192,8 @@ def fs_copy(self, src, dst, overwrite=False):
     output_indices=(0,),
 )
 def fs_move(self, src, dst, overwrite=False):
-    src = _require_confined(src)
-    dst = _require_confined(dst)
+    src = _require_confined_entry(src)
+    dst = _require_confined_entry(dst)
     if not os.path.isfile(src):
         raise FileNotFoundError(f"source file not found: {src!r}")
     if os.path.exists(dst) and not overwrite:
@@ -210,8 +217,8 @@ def fs_move(self, src, dst, overwrite=False):
     description="Delete a file (not a directory). Use with care.",
 )
 def fs_delete(self, path, missing_ok=False):
-    path = _require_confined(path)
-    if not os.path.exists(path):
+    path = _require_confined_entry(path)
+    if not os.path.lexists(path):
         if missing_ok:
             return (path,)
         raise FileNotFoundError(f"path not found: {path!r}")
