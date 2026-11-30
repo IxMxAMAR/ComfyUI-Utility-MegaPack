@@ -39,17 +39,29 @@ def _confined_real(target: str, base: str = "input", extra_roots=()) -> str | No
     drive, tail = os.path.splitdrive(target)
     if drive and not tail.startswith(("/", "\\")):
         return None  # drive-relative ("C:name") is ambiguous, never resolve it
-    real = os.path.realpath(os.path.join(_comfy_dirs()[base], target))
+    # Lexical pre-check: realpath opens a handle on Windows, so a UNC path
+    # would contact its host before containment is known.
+    joined = os.path.abspath(os.path.join(_comfy_dirs()[base], target))
+    if os.path.splitdrive(joined)[0].startswith(("\\\\", "//")):
+        return None
+    lexical_roots = [os.path.abspath(r) for r in [*_comfy_dirs().values(), *extra_roots] if r]
+    if not _under_any(joined, [*lexical_roots, *_confined_roots(extra_roots)]):
+        return None
+    real = os.path.realpath(joined)
+    return real if _under_any(real, _confined_roots(extra_roots)) else None
+
+
+def _under_any(path: str, roots: list[str]) -> bool:
     # normcase handles Windows case-insensitive paths and forward/back slashes.
-    norm = os.path.normcase(real)
-    for root in _confined_roots(extra_roots):
+    norm = os.path.normcase(path)
+    for root in roots:
         norm_root = os.path.normcase(root)
         try:
             if os.path.commonpath([norm, norm_root]) == norm_root:
-                return real
+                return True
         except ValueError:
             continue
-    return None
+    return False
 
 
 def _path_is_confined(target: str, base: str = "input", extra_roots=()) -> bool:

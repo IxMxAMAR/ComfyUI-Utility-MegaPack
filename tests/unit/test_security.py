@@ -105,6 +105,19 @@ class TestPathConfinement:
             with pytest.raises(ValueError, match="must be inside ComfyUI"):
                 _confined_glob(pattern)
 
+    def test_unc_path_rejected_before_realpath(self, comfy_dirs, monkeypatch):
+        from mp_nodes.io_workflow.operations import filesystem
+
+        def fail(_path):
+            raise AssertionError("realpath called on an unconfined path")
+
+        monkeypatch.setattr(filesystem.os.path, "realpath", fail)
+        for unc in (r"\\host\share\x", "//host/share/x", r"\\?\UNC\host\share\x"):
+            with pytest.raises(ValueError, match="must be inside ComfyUI"):
+                filesystem._require_confined(unc)
+        with pytest.raises(ValueError, match="must be inside ComfyUI"):
+            filesystem._confined_glob("//host/share/*")
+
     def test_glob_empty_pattern_matches_nothing(self, comfy_dirs):
         from mp_nodes.io_workflow.operations.filesystem import _confined_glob
         assert _confined_glob("") == []
