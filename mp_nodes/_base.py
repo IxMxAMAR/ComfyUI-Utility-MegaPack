@@ -37,6 +37,13 @@ class OpRegistry:
 
     def __init__(self) -> None:
         self.ops: dict[str, OpDef] = {}
+        # widget schemas in registration order; the node's widget list (and saved
+        # workflows' positional widget values) follow this order
+        self.schemas: list[dict] = []
+
+    def reserve(self, input_schema: dict) -> None:
+        """Keep the widget slots of a removed op so saved workflows still load their values in place."""
+        self.schemas.append(input_schema)
 
     def register(
         self,
@@ -76,6 +83,7 @@ class OpRegistry:
                 output_indices=output_indices,
                 description=description,
             )
+            self.schemas.append(input_schema)
             return fn
 
         return decorator
@@ -226,10 +234,10 @@ class MegaPackNodeBase:
         required: dict = {"mode": (op_ids, {"default": op_ids[0]})}
         optional: dict = {}
 
-        for op in cls.REGISTRY.ops.values():
+        for schema in cls.REGISTRY.schemas:
             for section_key in ("required", "optional"):
-                for widget_name, widget_def in op.input_schema.get(section_key, {}).items():
-                    # Per-op widgets all live in optional. JS hides the irrelevant ones per mode.
+                for widget_name, widget_def in schema.get(section_key, {}).items():
+                    # Per-op widgets all live in optional; each op only receives its own (see process).
                     if widget_name not in optional:
                         optional[widget_name] = widget_def
 
@@ -251,8 +259,10 @@ class MegaPackNodeBase:
                 f"(registered: {self.REGISTRY.all_op_ids()})"
             )
 
+        # ComfyUI sends every widget of the node; pass the op only the inputs it declares
+        names = {*op.input_schema.get("required", {}), *op.input_schema.get("optional", {})}
         try:
-            op_result = op.callable(self, **op_inputs)
+            op_result = op.callable(self, **{k: v for k, v in op_inputs.items() if k in names})
         except OutputNotProducedError:
             raise
         except Exception as exc:

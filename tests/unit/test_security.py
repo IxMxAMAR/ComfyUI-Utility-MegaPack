@@ -179,43 +179,47 @@ class TestPathConfinement:
         assert [os.path.basename(m) for m in _confined_glob("*.png")] == ["a.png"]
 
 
-# ---------------- SSRF block ----------------
+# ---------------- Op dispatch ----------------
 
-class TestSSRFBlock:
-    def test_blocks_loopback(self):
-        from mp_nodes.io_workflow.operations.network import _check_ssrf
-        if os.environ.get("UTILITY_MEGAPACK_ALLOW_INTERNAL_HTTP") == "1":
-            pytest.skip("override env var is set")
-        with pytest.raises(PermissionError):
-            _check_ssrf("http://127.0.0.1:8080/api")
+class TestOpDispatch:
+    def test_every_op_runs_with_all_node_widgets(self, tmp_path, monkeypatch):
+        """ComfyUI sends every widget of a node; each op must only receive its own inputs."""
+        monkeypatch.chdir(tmp_path)  # ops run with default values; keep any files they write here
+        from mp_nodes.convenience import ConvenienceNode
+        from mp_nodes.image_pro import ImageProNode
+        from mp_nodes.io_workflow import IOWorkflowNode
+        from mp_nodes.mask_latent import MaskLatentNode
+        from mp_nodes.models_sampling import ModelsSamplingNode
+        from mp_nodes.programming import ProgrammingNode
+        from mp_nodes.prompt import PromptNode
+        from mp_nodes.smoke import SmokeTestNode
 
-    def test_blocks_aws_metadata_endpoint(self):
-        """169.254.169.254 is the AWS/GCP/Azure metadata endpoint —
-        classic SSRF target that leaks IAM creds."""
-        from mp_nodes.io_workflow.operations.network import _check_ssrf
-        if os.environ.get("UTILITY_MEGAPACK_ALLOW_INTERNAL_HTTP") == "1":
-            pytest.skip("override env var is set")
-        with pytest.raises(PermissionError):
-            _check_ssrf("http://169.254.169.254/latest/meta-data/iam/security-credentials/")
+        nodes = [SmokeTestNode, ProgrammingNode, PromptNode, ImageProNode, MaskLatentNode,
+                 IOWorkflowNode, ConvenienceNode, ModelsSamplingNode]
 
-    def test_blocks_private_network(self):
-        from mp_nodes.io_workflow.operations.network import _check_ssrf
-        if os.environ.get("UTILITY_MEGAPACK_ALLOW_INTERNAL_HTTP") == "1":
-            pytest.skip("override env var is set")
-        with pytest.raises(PermissionError):
-            _check_ssrf("http://10.0.0.1/")
+        def default(spec):
+            t, opts = spec[0], (spec[1] if len(spec) > 1 else {})
+            if isinstance(t, list):
+                return opts.get("default", t[0])
+            return opts.get("default", {"INT": 0, "FLOAT": 0.0, "STRING": "", "BOOLEAN": False}.get(t))
 
-    def test_localhost_alias_blocked(self):
-        """`localhost` resolves to 127.0.0.1 → must be blocked."""
-        from mp_nodes.io_workflow.operations.network import _check_ssrf
-        if os.environ.get("UTILITY_MEGAPACK_ALLOW_INTERNAL_HTTP") == "1":
-            pytest.skip("override env var is set")
-        with pytest.raises(PermissionError):
-            _check_ssrf("http://localhost/")
+        failures = []
+        for cls in nodes:
+            name = cls.__name__
+            types = cls.INPUT_TYPES()
+            widgets = {k: default(v) for k, v in types["optional"].items()
+                       if isinstance(v[0], list) or v[0] in ("INT", "FLOAT", "STRING", "BOOLEAN")}
+            for mode in types["required"]["mode"][0]:
+                try:
+                    cls().process(mode=mode, theme="(use pack default)", **widgets)
+                except Exception as e:  # empty defaults may fail; extra arguments must not
+                    if "unexpected keyword" in str(e):
+                        failures.append(f"{name}/{mode}")
+        assert not failures
 
-    def test_override_env_allows_loopback(self, monkeypatch):
-        """The escape hatch must work for legitimate local-LLM use cases."""
-        from mp_nodes.io_workflow.operations import network as net_mod
-        monkeypatch.setenv("UTILITY_MEGAPACK_ALLOW_INTERNAL_HTTP", "1")
-        # No raise.
-        net_mod._check_ssrf("http://127.0.0.1:11434/api/chat")
+    def test_removed_op_widgets_keep_their_slots(self):
+        from mp_nodes.io_workflow import IOWorkflowNode
+        names = list(IOWorkflowNode.INPUT_TYPES()["optional"])
+        i = names.index("replacement")
+        assert names[i + 1:i + 5] == ["url", "timeout_seconds", "headers_json", "body_json"]
+        assert names.index("message") < names.index("label")

@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] — 2026-12-01
+
+### Removed
+
+- The network operations: `http_get`, `http_post`, `notify_webhook` (IO & Workflow) and
+  `llm_enhance_prompt` (Prompt), with the `UTILITY_MEGAPACK_ALLOW_INTERNAL_HTTP` setting.
+  The pack no longer makes network requests or depends on `requests`. Saved workflows
+  that use one of these modes need another mode; all other saved workflows load as before.
+
+### Fixed
+
+- Every node now passes each operation only its own inputs. ComfyUI sends all of a
+  node's widgets, which made operations fail with "unexpected keyword argument".
+
 ## [0.5.0] — 2026-11-30
 
 ### Changed

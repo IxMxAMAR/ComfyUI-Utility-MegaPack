@@ -183,46 +183,6 @@ class TestFilesystemConfinement:
 # -----------------------
 # Network (mocked)
 # -----------------------
-class TestNetwork:
-    def test_http_get_returns_text_and_status(self):
-        mock_resp = MagicMock()
-        mock_resp.iter_content = lambda chunk_size: [b'{"hello": "world"}']
-        mock_resp.encoding = "utf-8"
-        mock_resp.status_code = 200
-        with patch("mp_nodes.io_workflow.operations.network.requests.get", return_value=mock_resp):
-            out = run("http_get", url="http://example.com")
-        # RETURN_TYPES is (STRING, DICT, IMAGE, INT)
-        assert out[0] == '{"hello": "world"}'
-        assert out[1] == {"hello": "world"}
-        assert out[3] == 200
-
-    def test_http_post_with_body(self):
-        mock_resp = MagicMock()
-        mock_resp.iter_content = lambda chunk_size: [b'{"ok": true}']
-        mock_resp.encoding = "utf-8"
-        mock_resp.status_code = 201
-        with patch("mp_nodes.io_workflow.operations.network.requests.post", return_value=mock_resp):
-            out = run("http_post", url="http://example.com",
-                      body_json='{"a": 1}', timeout_seconds=5)
-        assert out[3] == 201
-        assert out[1] == {"ok": True}
-
-    def test_http_post_enforces_size_cap(self):
-        """Verify streaming enforcement: a giant response must error before fully buffering."""
-        from mp_nodes.io_workflow.operations.network import _MAX_RESPONSE_BYTES
-        big_chunk = b"x" * (_MAX_RESPONSE_BYTES + 1)
-        mock_resp = MagicMock()
-        mock_resp.iter_content = lambda chunk_size: [big_chunk]
-        mock_resp.encoding = "utf-8"
-        mock_resp.status_code = 200
-        with patch("mp_nodes.io_workflow.operations.network.requests.post", return_value=mock_resp):
-            with pytest.raises(RuntimeError, match="exceeded"):
-                run("http_post", url="http://example.com", body_json="{}", timeout_seconds=5)
-
-
-# -----------------------
-# Workflow
-# -----------------------
 class TestWorkflow:
     def test_filename_format(self):
         out = run("filename_format",

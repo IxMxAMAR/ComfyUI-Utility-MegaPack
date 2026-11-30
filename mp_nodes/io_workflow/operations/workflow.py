@@ -1,4 +1,4 @@
-"""Workflow ops: save-with-manifest, filename builder, notify, stop, assert, sweep, watch."""
+"""Workflow ops: save-with-manifest, filename builder, console notify, stop, assert, sweep, watch."""
 
 import datetime as _dt
 import io
@@ -11,13 +11,11 @@ import time
 import torch
 from PIL import Image
 
-import requests
 
 from ...shared.conversions import tensor_to_pil
 
-from .. import op
+from .. import op, reserve
 from .filesystem import _path_is_confined, _require_confined
-from .network import _check_ssrf
 
 
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
@@ -26,6 +24,15 @@ _SLUG_RE = re.compile(r"[^a-z0-9]+")
 def _slug(text: str, max_length: int = 30) -> str:
     s = _SLUG_RE.sub("-", text.lower()).strip("-")
     return s[:max_length].rstrip("-") or "untitled"
+
+
+# Widgets of the removed HTTP ops (http_get, http_post) keep their slots for saved workflows.
+reserve({"required": {
+    "url": ("STRING", {"default": "", "tooltip": "Unused, kept so saved workflows load."}),
+    "timeout_seconds": ("INT", {"default": 30, "min": 1, "max": 300, "tooltip": "Unused, kept so saved workflows load."}),
+    "headers_json": ("STRING", {"default": "{}", "multiline": True, "tooltip": "Unused, kept so saved workflows load."}),
+    "body_json": ("STRING", {"default": "{}", "multiline": True, "tooltip": "Unused, kept so saved workflows load."}),
+}})
 
 
 @op(
@@ -89,24 +96,8 @@ def save_image_with_manifest(self, image, output_dir, filename, manifest_json="{
     return (path,)
 
 
-@op(
-    op_id="notify_webhook",
-    display_name="Notify (webhook)",
-    category="Workflow",
-    input_schema={"required": {
-        "url": ("STRING", {"default": ""}),
-        "message": ("STRING", {"default": "", "multiline": True}),
-        "timeout_seconds": ("INT", {"default": 10, "min": 1, "max": 60}),
-    }},
-    output_indices=(3,),
-    description="POST {message} to the webhook. Returns HTTP status code.",
-)
-def notify_webhook(self, url, message, timeout_seconds=10):
-    if not url:
-        raise ValueError("url is required")
-    _check_ssrf(url)
-    resp = requests.post(url, json={"message": message}, timeout=int(timeout_seconds))
-    return (int(resp.status_code),)
+# Slot of the removed notify_webhook op, ahead of notify_console's widgets.
+reserve({"required": {"message": ("STRING", {"default": "", "multiline": True})}})
 
 
 @op(

@@ -1,13 +1,13 @@
-"""IOWorkflowNode — filesystem, HTTP, save-with-manifest, sweeps, monitors."""
+"""IOWorkflowNode — filesystem, save-with-manifest, sweeps, monitors."""
 
 from .._base import MegaPackNodeBase, OpRegistry
 
 REGISTRY = OpRegistry()
 op = REGISTRY.register
+reserve = REGISTRY.reserve
 
 from .operations import (  # noqa: E402, F401
     filesystem,
-    network,
     workflow,
     system,
 )
