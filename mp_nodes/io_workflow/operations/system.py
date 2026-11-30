@@ -4,6 +4,7 @@ import os
 import shutil
 
 from .. import op
+from .filesystem import _require_confined
 
 
 @op(
@@ -14,7 +15,7 @@ from .. import op
         "disk_path": ("STRING", {"default": "."}),
     }},
     output_indices=(1,),
-    description="Returns DICT with `ram_total_mb`, `ram_avail_mb`, `disk_total_gb`, `disk_free_gb`, `gpu_*` if torch.cuda available.",
+    description="Disk usage of a folder inside ComfyUI's input, output or temp folders (relative paths start in input). Returns DICT with `ram_total_mb`, `ram_avail_mb`, `disk_total_gb`, `disk_free_gb`, `gpu_*` if torch.cuda available.",
 )
 def system_stats(self, disk_path="."):
     info = {}
@@ -31,7 +32,7 @@ def system_stats(self, disk_path="."):
 
     # Disk
     try:
-        usage = shutil.disk_usage(disk_path)
+        usage = shutil.disk_usage(_require_confined(disk_path))
         info["disk_total_gb"] = round(usage.total / (1024 ** 3), 2)
         info["disk_free_gb"] = round(usage.free / (1024 ** 3), 2)
     except OSError as e:

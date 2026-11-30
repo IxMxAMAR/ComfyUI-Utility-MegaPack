@@ -2,12 +2,14 @@
 
 import json as _json
 import os
+import re
 import sys
 import time
 
 import torch
 
-from mp_nodes._base import ANY
+from ..._base import ANY
+from ...io_workflow.operations.filesystem import folder_paths
 
 from .. import op
 
@@ -158,14 +160,20 @@ def pin_selector(self, values_json, index=0):
     return (values[int(index) % len(values)],)
 
 
+_PRESET_NAME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_. -]*")
+
+
 def _preset_dir() -> str:
-    base = os.environ.get("UTILITY_MEGAPACK_PRESET_DIR")
-    if base:
-        return base
-    home = os.path.expanduser("~")
-    path = os.path.join(home, ".cache", "comfyui-utility-megapack", "presets")
+    user_dir = folder_paths.get_user_directory() if folder_paths is not None else os.path.abspath("user")
+    path = os.path.join(user_dir, "utility_megapack_presets")
     os.makedirs(path, exist_ok=True)
     return path
+
+
+def _preset_path(name: str) -> str:
+    if not _PRESET_NAME_RE.fullmatch(name or ""):
+        raise ValueError("preset name may only contain letters, digits, spaces, '_', '-' and '.'")
+    return os.path.join(_preset_dir(), f"{name}.json")
 
 
 @op(
@@ -177,13 +185,11 @@ def _preset_dir() -> str:
         "payload_json": ("STRING", {"default": "{}", "multiline": True}),
     }},
     output_indices=(0,),
-    description="Save a named JSON bundle to the user preset cache directory.",
+    description="Save a named JSON bundle to the preset folder inside ComfyUI's user directory.",
 )
 def preset_save(self, name, payload_json="{}"):
-    if not name or "/" in name or "\\" in name:
-        raise ValueError("preset name must be non-empty and contain no path separators")
+    path = _preset_path(name)
     payload = _json.loads(payload_json) if payload_json else {}
-    path = os.path.join(_preset_dir(), f"{name}.json")
     with open(path, "w", encoding="utf-8") as f:
         _json.dump(payload, f, indent=2)
     return (path,)
@@ -198,9 +204,7 @@ def preset_save(self, name, payload_json="{}"):
     description="Load a named preset. Returns the JSON payload as a string. Empty string if missing.",
 )
 def preset_load(self, name):
-    if not name or "/" in name or "\\" in name:
-        raise ValueError("preset name must be non-empty and contain no path separators")
-    path = os.path.join(_preset_dir(), f"{name}.json")
+    path = _preset_path(name)
     if not os.path.isfile(path):
         return ("",)
     with open(path, "r", encoding="utf-8") as f:

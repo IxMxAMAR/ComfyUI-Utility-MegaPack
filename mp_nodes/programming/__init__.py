@@ -1,11 +1,11 @@
 """ProgrammingNode — abstract programming primitives organized by category."""
 
-from mp_nodes._base import ANY, MegaPackNodeBase, OpRegistry
+from .._base import ANY, MegaPackNodeBase, OpRegistry
 
 REGISTRY = OpRegistry()
 op = REGISTRY.register
 
-from mp_nodes.programming.operations import (  # noqa: E402, F401
+from .operations import (  # noqa: E402, F401
     encoding,
     logic_bits,
     math_signals,

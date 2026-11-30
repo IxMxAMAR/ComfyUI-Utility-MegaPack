@@ -3,7 +3,7 @@
 import torch
 from PIL import Image, ImageOps
 
-from mp_shared.conversions import pil_to_tensor, tensor_to_pil
+from ...shared.conversions import pil_to_tensor, tensor_to_pil
 
 from .. import op
 

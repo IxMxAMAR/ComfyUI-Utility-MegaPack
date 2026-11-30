@@ -1,11 +1,11 @@
 """IOWorkflowNode — filesystem, HTTP, save-with-manifest, sweeps, monitors."""
 
-from mp_nodes._base import MegaPackNodeBase, OpRegistry
+from .._base import MegaPackNodeBase, OpRegistry
 
 REGISTRY = OpRegistry()
 op = REGISTRY.register
 
-from mp_nodes.io_workflow.operations import (  # noqa: E402, F401
+from .operations import (  # noqa: E402, F401
     filesystem,
     network,
     workflow,

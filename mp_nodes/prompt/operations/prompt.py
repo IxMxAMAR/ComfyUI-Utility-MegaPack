@@ -8,6 +8,7 @@ import re
 from jinja2 import StrictUndefined
 from jinja2.sandbox import SandboxedEnvironment
 
+from ...io_workflow.operations.filesystem import _require_confined
 from .. import op
 
 
@@ -53,10 +54,13 @@ def prompt_batch_pick(self, prompts, index=0):
         "seed": ("INT", {"default": -1, "min": -1, "max": 0xFFFFFFFF}),
     }},
     output_indices=(0, 2),
-    description="Load .txt/.csv (one prompt per line). seed >= 0 picks randomly; seed = -1 uses index.",
+    description="Load .txt/.csv from ComfyUI's input, output or temp folder (relative paths start in input), one prompt per line. seed >= 0 picks randomly; seed = -1 uses index.",
 )
 def prompt_from_file(self, path, index=0, seed=-1):
-    if not path or not os.path.isfile(path):
+    if not path:
+        raise FileNotFoundError(f"prompt file not found: {path!r}")
+    path = _require_confined(path)
+    if not os.path.isfile(path):
         raise FileNotFoundError(f"prompt file not found: {path!r}")
     with open(path, "r", encoding="utf-8") as f:
         lines = [ln.strip() for ln in f if ln.strip() and not ln.lstrip().startswith("#")]
@@ -243,7 +247,7 @@ def llm_enhance_prompt(self, prompt, model="llama3.2", base_url="http://127.0.0.
                       style="detailed", timeout_seconds=60, system_prompt=""):
     import requests
     # Lazy-imported to avoid a circular import at module load.
-    from mp_nodes.io_workflow.operations.network import _check_ssrf
+    from ...io_workflow.operations.network import _check_ssrf
 
     if not prompt.strip():
         return ("",)

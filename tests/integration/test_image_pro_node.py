@@ -1,19 +1,8 @@
 """Integration tests for ImageProNode."""
 
-import importlib.util
-import pathlib
 
 import pytest
 
-PACKAGE_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
-
-
-@pytest.fixture(scope="module")
-def pkg():
-    spec = importlib.util.spec_from_file_location("megapack_pkg", PACKAGE_ROOT / "__init__.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
 
 
 def test_image_pro_node_registered(pkg):

@@ -2,7 +2,7 @@
 
 Comprehensive utility node pack for ComfyUI — **167 operations across 7 functional nodes** plus a smoke-test node, with **15 swappable visual themes** that can be applied per-node, pack-wide, or globally across every ComfyUI node.
 
-**Status:** v0.4.0 — security-hardened, audit-fixed, perf-tuned. See [CHANGELOG.md](CHANGELOG.md) for the full v0.3 audit results.
+**Status:** v0.5.0 — file inputs are confined to ComfyUI's input, output and temp folders. See [CHANGELOG.md](CHANGELOG.md) for details.
 
 ## Install
 
@@ -30,7 +30,7 @@ All nodes appear under the `Utility-MegaPack/` menu in ComfyUI. Each node has a 
 | **Prompt** | 10 | Batcher, file loader (.txt/.csv), wildcard expander (`__color__`), weighted mixer, sandboxed-Jinja template render, cleaner (dedupe + comma normalize), negative auto-build, token counter. **NEW v0.3:** `llm_enhance_prompt` (Ollama / LM Studio / llama.cpp). |
 | **Image Pro** | 31 | Loaders (path/glob/random/last-saved/sequence). Value/color (invert, HSL shift, levels, posterize, solarize, threshold, **color match histogram**, **alpha-aware composite over**). Spatial (pixelate, blur, sharpen, chromatic aberration, vignette, lens distortion, tile, **pad to multiple**). Style (noise, film grain, JPEG quality degrade, glitch, halftone, **frequency separation**). Inspect (image_info, channel ops, palette extract, histogram). |
 | **Mask & Latent** | 14 | Mask from color, **mask from depth/luma**, **mask invert**. Erode / dilate (now even-kernel safe) / blur. Combine (union/intersect/diff/xor). Inspect (coverage, bbox, centroid). Latent inspect / math / noise inject / smart upscale and pad/crop (auxiliary keys like `noise_mask` preserved; 5D video latents supported). **NEW v0.3:** `latent_nan_guard`, `latent_pad_crop`. |
-| **IO & Workflow** | 22 | Filesystem (mkdir/exists/glob/copy/move/delete) — now strictly confined to ComfyUI's input/output/temp. Path ops. HTTP GET / POST — now SSRF-blocked by default. Save image with manifest sidecar (now confined). Filename builder. Notify (webhook + console). Workflow stop / assert. Sweep parameter range. Watch folder. System stats (RAM/disk/GPU). **NEW v0.3:** `save_images_zip`. |
+| **IO & Workflow** | 22 | Filesystem (mkdir/exists/glob/copy/move/delete) — confined to ComfyUI's input/output/temp. Path ops. HTTP GET / POST — now SSRF-blocked by default. Save image with manifest sidecar (now confined). Filename builder. Notify (webhook + console). Workflow stop / assert. Sweep parameter range. Watch folder. System stats (RAM/disk/GPU). **NEW v0.3:** `save_images_zip`. |
 | **Convenience** | 14 | Universal reroute, multi-output split (1→5), switch, gate, counter, timer, debug print, pin selector, preset save/load, side-by-side compare, workflow note, value select. |
 | **Models & Sampling** | 15 | Read .safetensors metadata (no model load). Model fingerprint hash. List installed models in folder. LoRA trigger-word extractor. Aspect ratio picker (8 presets, now /8-snapped). SDXL bucket picker (9 official sizes). Model resolution picker (SD 1.5, Qwen-Image aspect ratios, Wan 2.1/2.2 720P sizes). Snap to multiple. Megapixel calculator. Seed cycle. Multi-seed batch. Seed history. Sampler / scheduler pickers (full ComfyUI sampler and scheduler lists). Sampler params bundle. |
 
@@ -92,13 +92,14 @@ Hard rules:
 - **Eval / expressions**: `simpleeval` only. `__` substring is rejected. No bare `eval()`.
 - **Crypto**: `cryptography` library only — AES-GCM (authenticated), HMAC compares with `compare_digest`. AES key derived via HKDF so any-length string keys work.
 - **HTTP**: 30 s default timeout, 50 MB max response, ≤ 5 redirects, status code always returned.
+- **File access**: every path input (filesystem ops, image loaders, prompt files, watch folder, disk stats, save nodes) must resolve, after following symlinks, inside ComfyUI's input, output or temp folder; relative paths start in the input folder (save nodes: output folder). Glob patterns cannot use `..` or point outside those folders. The model-info ops (`safetensors_metadata`, `model_fingerprint`, `lora_extract_triggers`, `list_installed_models`) also accept ComfyUI's model folders.
 - **Filesystem `fs_delete`**: refuses directories, requires explicit `missing_ok` for missing files.
-- **Preset names**: rejected if they contain path separators.
+- **Presets**: stored in `<ComfyUI>/user/utility_megapack_presets`; names may only contain letters, digits, spaces, `_`, `-` and `.`.
 
 ## Tests
 
 ```
-pytest                      # 334 Python tests
+pytest                      # 414 Python tests
 npm test                    # 26 JS tests (Vitest + jsdom)
 ```
 

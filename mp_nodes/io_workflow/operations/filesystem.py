@@ -8,54 +8,75 @@ import shutil
 from .. import op
 
 
-# Path confinement for write/delete ops. v0.2.0 mistakenly included the user's
-# home directory in the allow-list, which meant a shared workflow could
-# silently delete `~/.ssh/id_rsa`, overwrite `~/.bashrc`, etc. v0.3.0 restricts
-# the allow-list to ComfyUI's input / output / temp roots only. Power users who
-# need broader access set UTILITY_MEGAPACK_ALLOW_ARBITRARY_PATHS=1.
-def _confined_roots() -> list[str]:
-    roots: list[str] = []
-    try:
-        import folder_paths  # type: ignore
-        roots.extend([
-            folder_paths.get_input_directory(),
-            folder_paths.get_output_directory(),
-            folder_paths.get_temp_directory(),
-        ])
-    except Exception:
-        # Fallback for non-ComfyUI environments (tests, doc gen)
-        roots.extend([
-            os.path.abspath("input"),
-            os.path.abspath("output"),
-            os.path.abspath("temp"),
-        ])
-    # NOTE: do NOT add the user's home dir here — see SECURITY note above.
-    return [os.path.abspath(r) for r in roots if r]
+try:
+    import folder_paths  # type: ignore
+except ImportError:
+    folder_paths = None
+
+_OUTSIDE_MSG = "Utility-MegaPack: path must be inside ComfyUI's input, output or temp folder"
+_GLOB_CHARS = re.compile(r"[*?\[]")
 
 
-def _path_is_confined(target: str) -> bool:
-    # normcase handles Windows case-insensitive paths and forward/back slashes,
-    # so `c:\comfyui\input` matches a root registered as `C:\ComfyUI\input`.
-    abs_target = os.path.normcase(os.path.abspath(target))
-    for root in _confined_roots():
+def _comfy_dirs() -> dict[str, str]:
+    if folder_paths is not None:
+        return {
+            "input": folder_paths.get_input_directory(),
+            "output": folder_paths.get_output_directory(),
+            "temp": folder_paths.get_temp_directory(),
+        }
+    # Fallback for non-ComfyUI environments (tests, doc gen)
+    return {name: os.path.abspath(name) for name in ("input", "output", "temp")}
+
+
+def _confined_roots(extra_roots=()) -> list[str]:
+    roots = [*_comfy_dirs().values(), *extra_roots]
+    return [os.path.realpath(r) for r in roots if r]
+
+
+def _confined_real(target: str, base: str = "input", extra_roots=()) -> str | None:
+    """Resolve `target` (relative paths are anchored to the `base` folder) and
+    return its real path if it lies inside a root, else None."""
+    drive, tail = os.path.splitdrive(target)
+    if drive and not tail.startswith(("/", "\\")):
+        return None  # drive-relative ("C:name") is ambiguous, never resolve it
+    real = os.path.realpath(os.path.join(_comfy_dirs()[base], target))
+    # normcase handles Windows case-insensitive paths and forward/back slashes.
+    norm = os.path.normcase(real)
+    for root in _confined_roots(extra_roots):
         norm_root = os.path.normcase(root)
         try:
-            if os.path.commonpath([abs_target, norm_root]) == norm_root:
-                return True
+            if os.path.commonpath([norm, norm_root]) == norm_root:
+                return real
         except ValueError:
             continue
-    return False
+    return None
 
 
-def _require_confined(path: str) -> None:
-    if os.environ.get("UTILITY_MEGAPACK_ALLOW_ARBITRARY_PATHS") == "1":
-        return
-    if not _path_is_confined(path):
-        raise PermissionError(
-            f"path {path!r} is outside the allow-listed roots "
-            f"(ComfyUI input / output / temp). "
-            f"Set UTILITY_MEGAPACK_ALLOW_ARBITRARY_PATHS=1 to override (use with care)."
-        )
+def _path_is_confined(target: str, base: str = "input", extra_roots=()) -> bool:
+    return _confined_real(target, base, extra_roots) is not None
+
+
+def _require_confined(path: str, base: str = "input", extra_roots=()) -> str:
+    real = _confined_real(path, base, extra_roots)
+    if real is None:
+        raise ValueError(_OUTSIDE_MSG)
+    return real
+
+
+def _confined_glob(pattern: str, base: str = "input", recursive: bool = False, extra_roots=()) -> list[str]:
+    parts = re.split(r"[\\/]", pattern)
+    if ".." in parts:
+        raise ValueError(_OUTSIDE_MSG)
+    fixed = []
+    for part in parts:
+        if _GLOB_CHARS.search(part):
+            break
+        fixed.append(part)
+    prefix = "/".join(fixed) if fixed else "."
+    _require_confined(prefix or "/", base, extra_roots)
+    full = os.path.join(_glob.escape(_comfy_dirs()[base]), pattern)
+    matches = _glob.glob(full, recursive=bool(recursive))
+    return sorted(m for m in matches if _path_is_confined(m, base, extra_roots))
 
 
 @op(
@@ -72,9 +93,9 @@ def _require_confined(path: str) -> None:
 def fs_mkdir(self, path, exist_ok=True):
     if not path:
         raise ValueError("path is required")
-    _require_confined(path)
-    os.makedirs(path, exist_ok=bool(exist_ok))
-    return (path,)
+    real = _require_confined(path)
+    os.makedirs(real, exist_ok=bool(exist_ok))
+    return (real,)
 
 
 @op(
@@ -87,12 +108,15 @@ def fs_mkdir(self, path, exist_ok=True):
 )
 def fs_exists(self, path):
     info = {"path": path, "exists": False, "is_file": False, "is_dir": False, "size_bytes": 0}
-    if path and os.path.exists(path):
+    if not path:
+        return (info,)
+    real = _require_confined(path)
+    if os.path.exists(real):
         info["exists"] = True
-        info["is_file"] = os.path.isfile(path)
-        info["is_dir"] = os.path.isdir(path)
+        info["is_file"] = os.path.isfile(real)
+        info["is_dir"] = os.path.isdir(real)
         if info["is_file"]:
-            info["size_bytes"] = os.path.getsize(path)
+            info["size_bytes"] = os.path.getsize(real)
     return (info,)
 
 
@@ -105,10 +129,10 @@ def fs_exists(self, path):
         "recursive": ("BOOLEAN", {"default": False}),
     }},
     output_indices=(1,),
-    description="Returns DICT with `matches` (list) and `count`.",
+    description="Returns DICT with `matches` (list) and `count`. Relative patterns start in the input folder.",
 )
 def fs_glob(self, pattern, recursive=False):
-    matches = sorted(_glob.glob(pattern, recursive=bool(recursive)))
+    matches = _confined_glob(pattern, recursive=recursive)
     return ({"matches": matches, "count": len(matches)},)
 
 
@@ -124,13 +148,13 @@ def fs_glob(self, pattern, recursive=False):
     output_indices=(0,),
 )
 def fs_copy(self, src, dst, overwrite=False):
+    src = _require_confined(src)
+    dst = _require_confined(dst)
     if not os.path.isfile(src):
         raise FileNotFoundError(f"source file not found: {src!r}")
-    _require_confined(src)
-    _require_confined(dst)
     if os.path.exists(dst) and not overwrite:
         raise FileExistsError(f"destination exists and overwrite=False: {dst!r}")
-    os.makedirs(os.path.dirname(dst) or ".", exist_ok=True)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
     shutil.copy2(src, dst)
     return (dst,)
 
@@ -147,13 +171,13 @@ def fs_copy(self, src, dst, overwrite=False):
     output_indices=(0,),
 )
 def fs_move(self, src, dst, overwrite=False):
+    src = _require_confined(src)
+    dst = _require_confined(dst)
     if not os.path.isfile(src):
         raise FileNotFoundError(f"source file not found: {src!r}")
-    _require_confined(src)
-    _require_confined(dst)
     if os.path.exists(dst) and not overwrite:
         raise FileExistsError(f"destination exists and overwrite=False: {dst!r}")
-    os.makedirs(os.path.dirname(dst) or ".", exist_ok=True)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
     if os.path.exists(dst) and overwrite:
         os.remove(dst)
     shutil.move(src, dst)
@@ -172,7 +196,7 @@ def fs_move(self, src, dst, overwrite=False):
     description="Delete a file (not a directory). Use with care.",
 )
 def fs_delete(self, path, missing_ok=False):
-    _require_confined(path)
+    path = _require_confined(path)
     if not os.path.exists(path):
         if missing_ok:
             return (path,)

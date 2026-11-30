@@ -45,7 +45,7 @@ class TestModelIntel:
 
     def test_safetensors_metadata_missing_file(self):
         with pytest.raises(RuntimeError, match="not found"):
-            run("safetensors_metadata", path="/no/such/file.safetensors")
+            run("safetensors_metadata", path="no/such/file.safetensors")
 
     def test_model_fingerprint_is_deterministic(self, tmp_path):
         path = tmp_path / "x.safetensors"
@@ -64,8 +64,29 @@ class TestModelIntel:
         assert "c.txt" not in info["files"]
 
     def test_list_installed_models_missing_folder(self):
-        info = run("list_installed_models", folder="/nope", extensions=".safetensors")[8]
+        info = run("list_installed_models", folder="nope", extensions=".safetensors")[8]
         assert info["count"] == 0
+
+    def test_outside_paths_rejected(self, tmp_path_factory):
+        outside = tmp_path_factory.mktemp("outside")
+        f = _make_safetensors(outside, "m.safetensors")
+        for mode, kwargs in (
+            ("safetensors_metadata", {"path": str(f)}),
+            ("model_fingerprint", {"path": str(f)}),
+            ("lora_extract_triggers", {"path": str(f)}),
+            ("list_installed_models", {"folder": str(outside)}),
+        ):
+            with pytest.raises(RuntimeError, match="must be inside ComfyUI"):
+                run(mode, **kwargs)
+
+    def test_model_folders_allowed(self, tmp_path_factory, monkeypatch):
+        from mp_nodes.models_sampling.operations import model_intel
+        models = tmp_path_factory.mktemp("models")
+        f = _make_safetensors(models, "m.safetensors")
+        monkeypatch.setattr(model_intel, "_model_roots", lambda: [str(models)])
+        info = run("safetensors_metadata", path=str(f))[8]
+        assert info["path"] == "m.safetensors"
+        assert run("list_installed_models", folder=str(models), extensions=".safetensors")[8]["count"] == 1
 
     def test_lora_extract_triggers(self, tmp_path):
         path = _make_safetensors(

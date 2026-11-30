@@ -13,11 +13,11 @@ from PIL import Image
 
 import requests
 
-from mp_shared.conversions import tensor_to_pil
+from ...shared.conversions import tensor_to_pil
 
 from .. import op
-from mp_nodes.io_workflow.operations.filesystem import _require_confined
-from mp_nodes.io_workflow.operations.network import _check_ssrf
+from .filesystem import _path_is_confined, _require_confined
+from .network import _check_ssrf
 
 
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
@@ -77,15 +77,12 @@ def save_image_with_manifest(self, image, output_dir, filename, manifest_json="{
     safe_filename = os.path.basename(filename)
     if safe_filename in ("", ".", ".."):
         raise ValueError(f"invalid filename: {filename!r}")
-    path = os.path.join(output_dir, safe_filename)
-    # Confine BOTH directory and final path to ComfyUI's allow-list.
-    _require_confined(output_dir)
-    _require_confined(path)
-    os.makedirs(output_dir, exist_ok=True)
+    out_dir = _require_confined(output_dir, base="output")
+    path = _require_confined(os.path.join(out_dir, safe_filename))
+    os.makedirs(out_dir, exist_ok=True)
     pil = tensor_to_pil(image)
     pil.save(path)
-    sidecar = os.path.splitext(path)[0] + ".json"
-    _require_confined(sidecar)
+    sidecar = _require_confined(os.path.splitext(path)[0] + ".json")
     parsed = _json.loads(manifest_json) if manifest_json else {}
     with open(sidecar, "w", encoding="utf-8") as f:
         _json.dump({**parsed, "image": safe_filename, "saved_at": _dt.datetime.now().isoformat()}, f, indent=2)
@@ -199,14 +196,17 @@ def sweep_param(self, start, stop, step=0.1):
     description="Return the most-recent file matching extensions. wait_seconds polls until something appears.",
 )
 def watch_folder_next(self, folder, wait_seconds=0.0, extensions=".png,.jpg,.jpeg,.webp"):
-    if not folder or not os.path.isdir(folder):
+    if not folder:
+        raise NotADirectoryError(f"folder not found: {folder!r}")
+    folder = _require_confined(folder)
+    if not os.path.isdir(folder):
         raise NotADirectoryError(f"folder not found: {folder!r}")
     exts = tuple(e.strip().lower() for e in extensions.split(",") if e.strip())
     deadline = time.monotonic() + float(wait_seconds)
     while True:
         files = [
-            os.path.join(folder, f) for f in os.listdir(folder)
-            if f.lower().endswith(exts)
+            p for p in (os.path.join(folder, f) for f in os.listdir(folder))
+            if p.lower().endswith(exts) and _path_is_confined(p)
         ]
         if files:
             return (max(files, key=os.path.getmtime),)
@@ -239,15 +239,8 @@ def save_images_zip(self, images, output_path, name_prefix="img", format="png", 
     import zipfile
     if not output_path:
         raise ValueError("output_path is required")
-    # Anchor relative paths to ComfyUI's output dir, then confine.
-    if not os.path.isabs(output_path):
-        try:
-            import folder_paths  # type: ignore
-            output_path = os.path.join(folder_paths.get_output_directory(), output_path)
-        except Exception:
-            output_path = os.path.abspath(output_path)
-    _require_confined(output_path)
-    os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+    output_path = _require_confined(output_path, base="output")
+    os.makedirs(os.path.dirname(output_path), exist_ok=True)
 
     if images.dim() != 4:
         raise ValueError(f"expected (B, H, W, C) images, got {tuple(images.shape)}")

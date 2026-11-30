@@ -4,11 +4,25 @@ import hashlib
 import json as _json
 import os
 
+from ...io_workflow.operations.filesystem import _require_confined, folder_paths
 from .. import op
 
 
 _MODEL_EXTENSIONS = (".safetensors", ".ckpt", ".pt", ".pth", ".bin")
 _FINGERPRINT_PROBE_BYTES = 1024 * 1024  # 1 MB
+
+
+def _model_roots() -> list[str]:
+    if folder_paths is None:
+        return []
+    return [
+        p for name, (paths, _) in folder_paths.folder_names_and_paths.items()
+        if name != "custom_nodes" for p in paths
+    ]
+
+
+def _confine_model_path(path: str) -> str:
+    return _require_confined(path, extra_roots=_model_roots())
 
 
 def _read_safetensors_header(path: str) -> dict:
@@ -33,7 +47,10 @@ def _read_safetensors_header(path: str) -> dict:
     description="Returns DICT with the safetensors __metadata__ section (training info, base model, trigger words).",
 )
 def safetensors_metadata(self, path):
-    if not path or not os.path.isfile(path):
+    if not path:
+        raise FileNotFoundError(f"safetensors file not found: {path!r}")
+    path = _confine_model_path(path)
+    if not os.path.isfile(path):
         raise FileNotFoundError(f"safetensors file not found: {path!r}")
     header = _read_safetensors_header(path)
     metadata = header.get("__metadata__", {})
@@ -42,7 +59,7 @@ def safetensors_metadata(self, path):
         "metadata": metadata,
         "tensor_count": len(tensor_keys),
         "tensor_keys_preview": tensor_keys[:10],
-        "path": path,
+        "path": os.path.basename(path),
     },)
 
 
@@ -55,7 +72,10 @@ def safetensors_metadata(self, path):
     description="Quick hash of the file's first 1 MB. Useful as a cache key without reading the whole model.",
 )
 def model_fingerprint(self, path):
-    if not path or not os.path.isfile(path):
+    if not path:
+        raise FileNotFoundError(f"file not found: {path!r}")
+    path = _confine_model_path(path)
+    if not os.path.isfile(path):
         raise FileNotFoundError(f"file not found: {path!r}")
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -87,6 +107,7 @@ def _list_models_in(folder: str, ext_filter: tuple) -> list[str]:
 )
 def list_installed_models(self, folder, extensions=".safetensors,.ckpt"):
     exts = tuple(e.strip().lower() for e in extensions.split(",") if e.strip())
+    folder = _confine_model_path(folder) if folder else folder
     files = _list_models_in(folder, exts)
     return ({"files": files, "count": len(files), "folder": folder},)
 
@@ -100,7 +121,10 @@ def list_installed_models(self, folder, extensions=".safetensors,.ckpt"):
     description="Read the LoRA's safetensors metadata and extract trigger words from common training keys.",
 )
 def lora_extract_triggers(self, path):
-    if not path or not os.path.isfile(path):
+    if not path:
+        raise FileNotFoundError(f"lora file not found: {path!r}")
+    path = _confine_model_path(path)
+    if not os.path.isfile(path):
         raise FileNotFoundError(f"lora file not found: {path!r}")
     header = _read_safetensors_header(path)
     metadata = header.get("__metadata__", {}) or {}

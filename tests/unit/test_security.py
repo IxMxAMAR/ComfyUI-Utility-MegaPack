@@ -57,46 +57,58 @@ class TestJinjaSandbox:
 # ---------------- Filesystem path confinement ----------------
 
 class TestPathConfinement:
-    def test_home_dir_not_in_confined_roots(self):
-        """The user's home directory MUST NOT be in the allow-list anymore."""
+    def test_roots_are_comfy_folders_only(self, comfy_dirs):
         from mp_nodes.io_workflow.operations.filesystem import _confined_roots
-        home = os.path.normcase(os.path.expanduser("~"))
+        home = os.path.normcase(os.path.realpath(os.path.expanduser("~")))
         roots = [os.path.normcase(r) for r in _confined_roots()]
-        # No root should be the home dir itself or its parent prefix.
-        for root in roots:
-            assert root != home, f"{root!r} == home dir — confinement bypass!"
+        assert home not in roots
+        assert len(roots) == 3
 
     def test_ssh_key_path_rejected(self):
-        """An attack like rm ~/.ssh/id_rsa must raise PermissionError."""
         from mp_nodes.io_workflow.operations.filesystem import _require_confined
         ssh_key = os.path.join(os.path.expanduser("~"), ".ssh", "id_rsa")
-        # Skip the test if we're somehow already running with the override env
-        # var set (e.g. CI).
-        if os.environ.get("UTILITY_MEGAPACK_ALLOW_ARBITRARY_PATHS") == "1":
-            pytest.skip("override env var is set")
-        with pytest.raises(PermissionError):
+        with pytest.raises(ValueError, match="must be inside ComfyUI"):
             _require_confined(ssh_key)
 
-    def test_traversal_via_dotdot_rejected(self):
-        """`../../../etc/passwd` must not slip through the basename sanitizer."""
+    def test_traversal_via_dotdot_rejected(self, comfy_dirs):
         from mp_nodes.io_workflow.operations.filesystem import _require_confined
-        traversal = os.path.abspath(os.path.join("output", "..", "..", "etc", "passwd"))
-        if os.environ.get("UTILITY_MEGAPACK_ALLOW_ARBITRARY_PATHS") == "1":
-            pytest.skip("override env var is set")
-        with pytest.raises(PermissionError):
+        traversal = os.path.join(comfy_dirs["output"], "..", "..", "etc", "passwd")
+        with pytest.raises(ValueError, match="must be inside ComfyUI"):
             _require_confined(traversal)
 
-    def test_normcase_on_windows(self):
-        """Mixed-case paths should still match the registered roots on Windows."""
+    def test_returns_real_path(self, comfy_dirs):
+        from mp_nodes.io_workflow.operations.filesystem import _require_confined
+        real = _require_confined("sub/../a.txt")
+        assert real == os.path.realpath(os.path.join(comfy_dirs["input"], "a.txt"))
+
+    def test_output_base_anchors_relative_paths(self, comfy_dirs):
+        from mp_nodes.io_workflow.operations.filesystem import _require_confined
+        assert _require_confined("x.png", base="output") == os.path.realpath(os.path.join(comfy_dirs["output"], "x.png"))
+
+    def test_extra_roots_extend_allow_list(self, tmp_path_factory):
+        from mp_nodes.io_workflow.operations.filesystem import _path_is_confined
+        extra = tmp_path_factory.mktemp("models")
+        target = str(extra / "m.safetensors")
+        assert not _path_is_confined(target)
+        assert _path_is_confined(target, extra_roots=[str(extra)])
+
+    def test_normcase_on_windows(self, comfy_dirs):
         if os.name != "nt":
             pytest.skip("Windows-only")
-        from mp_nodes.io_workflow.operations.filesystem import _path_is_confined, _confined_roots
-        roots = _confined_roots()
-        if not roots:
-            pytest.skip("no roots configured")
-        # Take the first root and flip its case.
-        sample = os.path.join(roots[0], "subdir", "file.png")
+        from mp_nodes.io_workflow.operations.filesystem import _path_is_confined
+        sample = os.path.join(comfy_dirs["input"], "subdir", "file.png")
         assert _path_is_confined(sample.swapcase()) is _path_is_confined(sample)
+
+    def test_glob_pattern_cannot_escape(self, comfy_dirs):
+        from mp_nodes.io_workflow.operations.filesystem import _confined_glob
+        for pattern in ("../*", "a/../../*", os.path.join(os.path.dirname(comfy_dirs["input"]), "*"), "C:/*", "/*"):
+            with pytest.raises(ValueError, match="must be inside ComfyUI"):
+                _confined_glob(pattern)
+
+    def test_glob_matches_inside_roots(self, comfy_dirs):
+        from mp_nodes.io_workflow.operations.filesystem import _confined_glob
+        open(os.path.join(comfy_dirs["input"], "a.png"), "w").close()
+        assert [os.path.basename(m) for m in _confined_glob("*.png")] == ["a.png"]
 
 
 # ---------------- SSRF block ----------------

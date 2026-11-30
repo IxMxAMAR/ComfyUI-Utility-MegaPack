@@ -1,27 +1,8 @@
 """Integration tests — verify the package registers with ComfyUI's expected protocol."""
 
-import importlib.util
-import pathlib
 
 import pytest
 
-PACKAGE_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
-
-
-@pytest.fixture(scope="module")
-def pkg():
-    """Load the root __init__.py via spec_from_file_location.
-
-    Direct `import __init__` is unreliable because Python treats __init__
-    as the package-marker name. Loading by file path is explicit and works.
-    """
-    spec = importlib.util.spec_from_file_location(
-        "megapack_pkg",
-        PACKAGE_ROOT / "__init__.py",
-    )
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
 
 
 def test_package_exposes_node_class_mappings(pkg):

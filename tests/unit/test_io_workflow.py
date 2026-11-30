@@ -8,19 +8,13 @@ import pytest
 import torch
 from PIL import Image
 
+from tests.conftest import link_dir
+
 from mp_nodes.io_workflow import IOWorkflowNode
 
 
 def run(mode, **kwargs):
     return IOWorkflowNode().process(mode=mode, theme="(use pack default)", **kwargs)
-
-
-@pytest.fixture(autouse=True)
-def _allow_tmp_paths(monkeypatch):
-    """Tests use pytest's tmp_path which is outside the allow-listed roots.
-    Opt out of fs confinement for tests; one targeted test below verifies
-    the confinement actually blocks paths when the env var is unset."""
-    monkeypatch.setenv("UTILITY_MEGAPACK_ALLOW_ARBITRARY_PATHS", "1")
 
 
 # -----------------------
@@ -40,7 +34,7 @@ class TestFilesystem:
         assert info["size_bytes"] == 2
 
     def test_exists_missing(self):
-        info = run("fs_exists", path="/no/such/path")[1]
+        info = run("fs_exists", path="no/such/path")[1]
         assert info["exists"] is False
 
     def test_glob(self, tmp_path):
@@ -94,43 +88,92 @@ class TestFilesystem:
 
 
 class TestFilesystemConfinement:
-    """When UTILITY_MEGAPACK_ALLOW_ARBITRARY_PATHS is unset, fs ops reject
-    paths outside the allow-list (ComfyUI input/output/temp + user home).
-    This blocks the v0.1.0/0.1.1 vulnerability where a network-exposed
-    ComfyUI could touch arbitrary files (Gemini review #7).
-
-    These tests pin the allow-list to a known-narrow directory via monkeypatch
-    so we can test against paths that are definitely outside it, independent
-    of where the test runner's tmp_path or HOME actually live.
-    """
+    """File ops only accept paths inside ComfyUI's input, output or temp folders."""
 
     @pytest.fixture(autouse=True)
-    def _isolated_confinement(self, monkeypatch, tmp_path):
-        from mp_nodes.io_workflow.operations import filesystem as fs_mod
-        # Allow only this temp dir — everything else is outside
-        allowed = str(tmp_path / "allowed")
-        os.makedirs(allowed, exist_ok=True)
-        monkeypatch.setattr(fs_mod, "_confined_roots", lambda: [allowed])
-        monkeypatch.delenv("UTILITY_MEGAPACK_ALLOW_ARBITRARY_PATHS", raising=False)
-        self._allowed = allowed
-        self._outside = str(tmp_path / "outside" / "should_fail")
+    def _outside(self, tmp_path_factory):
+        self._outside = str(tmp_path_factory.mktemp("outside") / "should_fail")
 
-    def test_mkdir_outside_allow_list_rejected(self):
-        with pytest.raises(RuntimeError, match="outside the allow-listed roots"):
+    def test_mkdir_outside_rejected(self):
+        with pytest.raises(RuntimeError, match="must be inside ComfyUI"):
             run("fs_mkdir", path=self._outside)
+        assert not os.path.exists(self._outside)
 
-    def test_delete_outside_allow_list_rejected(self):
-        with pytest.raises(RuntimeError, match="outside the allow-listed roots"):
+    def test_delete_outside_rejected(self):
+        with pytest.raises(RuntimeError, match="must be inside ComfyUI"):
             run("fs_delete", path=self._outside, missing_ok=True)
 
-    def test_inside_allowed_root_succeeds(self):
-        out = run("fs_mkdir", path=os.path.join(self._allowed, "subdir"))
+    def test_exists_outside_rejected(self):
+        with pytest.raises(RuntimeError, match="must be inside ComfyUI"):
+            run("fs_exists", path=self._outside)
+
+    def test_copy_checked_before_existence(self, tmp_path):
+        # An outside source must fail the same way whether or not it exists.
+        with pytest.raises(RuntimeError, match="must be inside ComfyUI"):
+            run("fs_copy", src=self._outside, dst=str(tmp_path / "d.txt"))
+
+    def test_glob_absolute_outside_rejected(self):
+        with pytest.raises(RuntimeError, match="must be inside ComfyUI"):
+            run("fs_glob", pattern=os.path.join(os.path.dirname(self._outside), "*"))
+
+    def test_glob_dotdot_rejected(self):
+        with pytest.raises(RuntimeError, match="must be inside ComfyUI"):
+            run("fs_glob", pattern="../*")
+        with pytest.raises(RuntimeError, match="must be inside ComfyUI"):
+            run("fs_glob", pattern="*/../../*")
+
+    def test_glob_filters_symlink_escape(self, tmp_path):
+        target = os.path.dirname(self._outside)
+        open(os.path.join(target, "secret.txt"), "w").write("x")
+        link = tmp_path / "link"
+        link_dir(link, target)
+        with pytest.raises(RuntimeError, match="must be inside ComfyUI"):
+            run("fs_glob", pattern="link/*")
+        found = run("fs_glob", pattern="**/*", recursive=True)[1]["matches"]
+        assert not any(m.endswith("secret.txt") for m in found)
+
+    def test_symlink_escape_rejected(self, tmp_path):
+        target = os.path.dirname(self._outside)
+        link = tmp_path / "link"
+        link_dir(link, target)
+        with pytest.raises(RuntimeError, match="must be inside ComfyUI"):
+            run("fs_mkdir", path=str(link / "newdir"))
+
+    def test_relative_path_starts_in_input(self, tmp_path):
+        (tmp_path / "a.txt").write_text("hi")
+        assert run("fs_exists", path="a.txt")[1]["exists"] is True
+
+    def test_output_dir_accepted(self, comfy_dirs):
+        out = run("fs_mkdir", path=os.path.join(comfy_dirs["output"], "sub"))
         assert os.path.isdir(out[0])
 
-    def test_env_var_override_disables_confinement(self, monkeypatch):
-        monkeypatch.setenv("UTILITY_MEGAPACK_ALLOW_ARBITRARY_PATHS", "1")
-        out = run("fs_mkdir", path=self._outside)
+    def test_inside_allowed_root_succeeds(self, tmp_path):
+        out = run("fs_mkdir", path=str(tmp_path / "subdir"))
         assert os.path.isdir(out[0])
+
+    def test_arbitrary_paths_env_var_has_no_effect(self, monkeypatch):
+        monkeypatch.setenv("UTILITY_MEGAPACK_ALLOW_ARBITRARY_PATHS", "1")
+        with pytest.raises(RuntimeError, match="must be inside ComfyUI"):
+            run("fs_mkdir", path=self._outside)
+
+    def test_system_stats_disk_path_confined(self):
+        with pytest.raises(RuntimeError, match="must be inside ComfyUI"):
+            run("system_stats", disk_path=os.path.dirname(self._outside))
+
+    def test_watch_folder_outside_rejected(self):
+        with pytest.raises(RuntimeError, match="must be inside ComfyUI"):
+            run("watch_folder_next", folder=os.path.dirname(self._outside))
+
+    def test_save_image_with_manifest_outside_rejected(self):
+        img = torch.zeros((1, 4, 4, 3))
+        with pytest.raises(RuntimeError, match="must be inside ComfyUI"):
+            run("save_image_with_manifest", image=img, output_dir=os.path.dirname(self._outside), filename="x.png")
+
+    def test_save_image_relative_output_dir_uses_output_folder(self, comfy_dirs):
+        img = torch.zeros((1, 4, 4, 3))
+        out = run("save_image_with_manifest", image=img, output_dir="sub", filename="x.png")[0]
+        assert os.path.isfile(out)
+        assert os.path.realpath(out).startswith(os.path.realpath(comfy_dirs["output"]))
 
 
 # -----------------------

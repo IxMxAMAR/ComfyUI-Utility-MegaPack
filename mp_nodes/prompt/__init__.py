@@ -1,11 +1,11 @@
 """PromptNode — prompt-engineering operations."""
 
-from mp_nodes._base import MegaPackNodeBase, OpRegistry
+from .._base import MegaPackNodeBase, OpRegistry
 
 REGISTRY = OpRegistry()
 op = REGISTRY.register
 
-from mp_nodes.prompt.operations import prompt  # noqa: E402, F401
+from .operations import prompt  # noqa: E402, F401
 
 
 class PromptNode(MegaPackNodeBase):

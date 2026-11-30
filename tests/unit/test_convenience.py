@@ -95,21 +95,33 @@ class TestPinSelector:
 
 
 class TestPresets:
-    def test_save_and_load_round_trip(self, tmp_path, monkeypatch):
-        monkeypatch.setenv("UTILITY_MEGAPACK_PRESET_DIR", str(tmp_path))
+    @pytest.fixture(autouse=True)
+    def _preset_dir(self, tmp_path, monkeypatch):
+        from mp_nodes.convenience.operations import convenience
+        monkeypatch.setattr(convenience, "_preset_dir", lambda: str(tmp_path))
+
+    def test_save_and_load_round_trip(self):
         path = run("preset_save", name="myprefs", payload_json='{"theme":"cyberpunk"}')[0]
         assert path.endswith("myprefs.json")
         loaded = run("preset_load", name="myprefs")[0]
         assert json.loads(loaded) == {"theme": "cyberpunk"}
 
-    def test_load_missing_returns_empty(self, tmp_path, monkeypatch):
-        monkeypatch.setenv("UTILITY_MEGAPACK_PRESET_DIR", str(tmp_path))
+    def test_load_missing_returns_empty(self):
         out = run("preset_load", name="not-saved")[0]
         assert out == ""
 
-    def test_save_path_separator_rejected(self):
-        with pytest.raises(RuntimeError, match="path separators"):
-            run("preset_save", name="../sneaky", payload_json="{}")
+    @pytest.mark.parametrize("name", ["../sneaky", "a/b", "a\b", "C:evil", "..", "", ".hidden"])
+    def test_bad_names_rejected(self, name):
+        with pytest.raises(RuntimeError, match="preset name"):
+            run("preset_save", name=name, payload_json="{}")
+        with pytest.raises(RuntimeError, match="preset name"):
+            run("preset_load", name=name)
+
+    def test_default_dir_is_inside_user_folder(self, monkeypatch, tmp_path):
+        from mp_nodes.convenience.operations import convenience
+        monkeypatch.undo()
+        monkeypatch.setattr(convenience, "folder_paths", type("FP", (), {"get_user_directory": staticmethod(lambda: str(tmp_path / "user"))}))
+        assert convenience._preset_dir() == str(tmp_path / "user" / "utility_megapack_presets")
 
 
 class TestCompare:

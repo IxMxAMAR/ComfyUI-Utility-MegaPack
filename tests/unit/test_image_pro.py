@@ -48,7 +48,7 @@ class TestLoaders:
 
     def test_load_image_path_missing_raises(self):
         with pytest.raises(RuntimeError, match="not found"):
-            run("load_image_path", path="/no/such/file.png")
+            run("load_image_path", path="no/such/file.png")
 
     def test_load_random_seeded(self, tmp_path):
         for i in range(5):
@@ -70,6 +70,39 @@ class TestLoaders:
             time.sleep(0.02)
         out = run("load_image_glob", pattern=f"{tmp_path}/*.png")
         assert out[0].shape == (1, 8, 8, 3)
+
+    def test_load_glob_relative_starts_in_input(self, tmp_path):
+        Image.new("RGB", (8, 8)).save(tmp_path / "a.png")
+        assert run("load_image_glob", pattern="*.png")[2] == 8
+
+    def test_metadata_has_basename_only(self, temp_image_file):
+        meta = json.loads(run("load_image_path", path=temp_image_file)[4])
+        assert meta["path"] == "test.png"
+
+    def test_outside_paths_rejected(self, tmp_path_factory):
+        outside = tmp_path_factory.mktemp("outside")
+        Image.new("RGB", (8, 8)).save(outside / "x.png")
+        cases = (
+            ("load_image_path", {"path": str(outside / "x.png")}),
+            ("load_image_glob", {"pattern": str(outside / "*.png")}),
+            ("load_image_glob", {"pattern": "../*.png"}),
+            ("load_image_random_from_folder", {"folder": str(outside)}),
+            ("load_image_last_saved", {"folder": str(outside)}),
+            ("load_image_sequence_nth", {"folder": str(outside)}),
+        )
+        for mode, kwargs in cases:
+            with pytest.raises(RuntimeError, match="must be inside ComfyUI"):
+                run(mode, **kwargs)
+
+    def test_folder_skips_symlinked_files_pointing_outside(self, tmp_path, tmp_path_factory):
+        outside = tmp_path_factory.mktemp("outside")
+        Image.new("RGB", (8, 8)).save(outside / "x.png")
+        try:
+            os.symlink(outside / "x.png", tmp_path / "x.png")
+        except (OSError, NotImplementedError):
+            pytest.skip("file symlinks not available")
+        with pytest.raises(RuntimeError, match="no images"):
+            run("load_image_last_saved", folder=str(tmp_path))
 
 
 class TestValueOps:

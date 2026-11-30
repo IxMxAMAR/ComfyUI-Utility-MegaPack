@@ -49,7 +49,13 @@ class TestFromFile:
 
     def test_missing_file_raises(self):
         with pytest.raises(RuntimeError, match="not found"):
-            run("prompt_from_file", path="/nope/nowhere.txt")
+            run("prompt_from_file", path="nowhere.txt")
+
+    def test_outside_path_rejected(self, tmp_path_factory):
+        f = tmp_path_factory.mktemp("outside") / "p.txt"
+        f.write_text("secret", encoding="utf-8")
+        with pytest.raises(RuntimeError, match="must be inside ComfyUI"):
+            run("prompt_from_file", path=str(f))
 
 
 class TestWildcardExpand:
