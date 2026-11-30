@@ -52,20 +52,24 @@ class TestFilesystem:
         assert dst.read_text() == "hello"
 
     def test_copy_existing_no_overwrite_raises(self, tmp_path):
-        src = tmp_path / "s.txt"; src.write_text("x")
-        dst = tmp_path / "d.txt"; dst.write_text("y")
+        src = tmp_path / "s.txt"
+        src.write_text("x")
+        dst = tmp_path / "d.txt"
+        dst.write_text("y")
         with pytest.raises(RuntimeError, match="exists"):
             run("fs_copy", src=str(src), dst=str(dst), overwrite=False)
 
     def test_move(self, tmp_path):
-        src = tmp_path / "src.txt"; src.write_text("hi")
+        src = tmp_path / "src.txt"
+        src.write_text("hi")
         dst = tmp_path / "dst.txt"
         run("fs_move", src=str(src), dst=str(dst), overwrite=False)
         assert not src.exists()
         assert dst.read_text() == "hi"
 
     def test_delete(self, tmp_path):
-        f = tmp_path / "del.txt"; f.write_text("x")
+        f = tmp_path / "del.txt"
+        f.write_text("x")
         run("fs_delete", path=str(f), missing_ok=False)
         assert not f.exists()
 

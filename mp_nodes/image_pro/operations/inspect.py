@@ -44,11 +44,17 @@ def channel_op(self, image, channel_action="grayscale"):
     if channel_action == "swap_rgb_to_bgr":
         return (image[..., [2, 1, 0]] if image.shape[-1] >= 3 else image,)
     if channel_action == "isolate_r":
-        out = torch.zeros_like(image); out[..., 0] = image[..., 0]; return (out,)
+        out = torch.zeros_like(image)
+        out[..., 0] = image[..., 0]
+        return (out,)
     if channel_action == "isolate_g":
-        out = torch.zeros_like(image); out[..., 1] = image[..., 1]; return (out,)
+        out = torch.zeros_like(image)
+        out[..., 1] = image[..., 1]
+        return (out,)
     if channel_action == "isolate_b":
-        out = torch.zeros_like(image); out[..., 2] = image[..., 2]; return (out,)
+        out = torch.zeros_like(image)
+        out[..., 2] = image[..., 2]
+        return (out,)
     # grayscale
     luma = 0.299 * image[..., 0] + 0.587 * image[..., 1] + 0.114 * image[..., 2]
     return (luma.unsqueeze(-1).expand_as(image),)
