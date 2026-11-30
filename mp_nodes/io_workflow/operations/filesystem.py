@@ -77,9 +77,12 @@ def _require_confined_entry(path: str, base: str = "input") -> str:
     """Confine the parent folder only, so the op acts on a link itself rather than its target."""
     joined = os.path.abspath(os.path.join(_comfy_dirs()[base], path))
     name = os.path.basename(joined)
-    if not name:
+    parent = _require_confined(os.path.dirname(joined), base)
+    entry = os.path.join(parent, name)
+    # a name such as "D:x" makes join drop the parent, so the entry must still sit in it
+    if not name or os.path.normcase(os.path.dirname(entry)) != os.path.normcase(parent):
         raise ValueError(_OUTSIDE_MSG)
-    return os.path.join(_require_confined(os.path.dirname(joined), base), name)
+    return entry
 
 
 def _confined_glob(pattern: str, base: str = "input", recursive: bool = False, extra_roots=()) -> list[str]:
@@ -196,11 +199,11 @@ def fs_move(self, src, dst, overwrite=False):
     dst = _require_confined_entry(dst)
     if not os.path.isfile(src):
         raise FileNotFoundError(f"source file not found: {src!r}")
-    if os.path.exists(dst) and not overwrite:
+    if os.path.lexists(dst) and not overwrite:
         raise FileExistsError(f"destination exists and overwrite=False: {dst!r}")
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    if os.path.exists(dst) and overwrite:
-        os.remove(dst)
+    if os.path.lexists(dst) and overwrite:
+        os.remove(dst)  # a link at dst is replaced, never written through
     shutil.move(src, dst)
     return (dst,)
 

@@ -132,6 +132,16 @@ class TestPathConfinement:
         assert filesystem._confined_real("x.png") == r"\\nas\comfy\input\x.png"
         assert filesystem._confined_real(r"\\other\share\x.png") is None
 
+    def test_entry_with_a_drive_letter_name_stays_confined(self, comfy_dirs):
+        from mp_nodes.io_workflow.operations import filesystem
+        for bad in ("./D:important.docx", "sub/E:boot.ini", "./a:stream"):
+            if os.name != "nt" and ":" in bad:
+                continue  # ':' is an ordinary filename character on POSIX
+            with pytest.raises(ValueError, match="must be inside ComfyUI"):
+                filesystem._require_confined_entry(bad)
+        entry = filesystem._require_confined_entry("ok.txt")
+        assert os.path.normcase(os.path.dirname(entry)) == os.path.normcase(os.path.realpath(comfy_dirs["input"]))
+
     def test_delete_and_move_act_on_the_link_not_its_target(self, comfy_dirs, monkeypatch):
         from mp_nodes.io_workflow.operations import filesystem
         target = os.path.join(comfy_dirs["input"], "target.txt")
