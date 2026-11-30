@@ -105,6 +105,10 @@ class TestPathConfinement:
             with pytest.raises(ValueError, match="must be inside ComfyUI"):
                 _confined_glob(pattern)
 
+    def test_glob_empty_pattern_matches_nothing(self, comfy_dirs):
+        from mp_nodes.io_workflow.operations.filesystem import _confined_glob
+        assert _confined_glob("") == []
+
     def test_glob_matches_inside_roots(self, comfy_dirs):
         from mp_nodes.io_workflow.operations.filesystem import _confined_glob
         open(os.path.join(comfy_dirs["input"], "a.png"), "w").close()

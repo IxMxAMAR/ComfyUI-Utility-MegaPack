@@ -64,6 +64,8 @@ def _require_confined(path: str, base: str = "input", extra_roots=()) -> str:
 
 
 def _confined_glob(pattern: str, base: str = "input", recursive: bool = False, extra_roots=()) -> list[str]:
+    if not pattern:
+        return []
     parts = re.split(r"[\\/]", pattern)
     if ".." in parts:
         raise ValueError(_OUTSIDE_MSG)
