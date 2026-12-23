@@ -97,7 +97,7 @@ def levels(self, image, black_point=0.0, white_point=1.0, gamma=1.0):
     description="Reduce per-channel bit depth.",
 )
 def posterize(self, image, bits=4):
-    pil = ImageOps.posterize(tensor_to_pil(image), bits)
+    pil = ImageOps.posterize(tensor_to_pil(image), min(8, max(1, int(bits))))
     return (pil_to_tensor(pil),)
 
 

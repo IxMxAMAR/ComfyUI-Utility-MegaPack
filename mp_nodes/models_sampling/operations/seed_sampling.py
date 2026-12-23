@@ -39,6 +39,7 @@ _SEED_HISTORY_MAX = 32
         "string_input": ("STRING", {"default": ""}),
     }},
     output_indices=(5,),
+    rerun=lambda inputs: inputs.get("cycle_mode", "fixed") in (None, "random"),  # None: linked
     description="Various seed strategies. from_string deterministically derives a seed from text via SHA-256.",
 )
 def seed_cycle(self, seed, cycle_mode="fixed", string_input=""):
@@ -70,7 +71,7 @@ def seed_cycle(self, seed, cycle_mode="fixed", string_input=""):
     description="Returns DICT with `seeds` list of N consecutive seeds starting from base_seed.",
 )
 def multi_seed_batch(self, base_seed, count=4):
-    seeds = [(int(base_seed) + i) & 0xFFFFFFFF for i in range(int(count))]
+    seeds = [(int(base_seed) + i) & 0xFFFFFFFF for i in range(min(int(count), 256))]
     return ({"seeds": seeds, "count": len(seeds), "base_seed": int(base_seed)},)
 
 
@@ -80,6 +81,7 @@ def multi_seed_batch(self, base_seed, count=4):
     category="Seed",
     input_schema={"required": {}},
     output_indices=(8,),
+    rerun=True,
     description="Returns the last 32 seeds emitted by seed_cycle.",
 )
 def seed_history(self):

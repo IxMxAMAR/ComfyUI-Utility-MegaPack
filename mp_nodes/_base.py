@@ -1,5 +1,6 @@
 """Base class, registry, and shared types for Utility-MegaPack nodes."""
 
+import copy
 from dataclasses import dataclass
 from typing import Callable
 
@@ -30,6 +31,8 @@ class OpDef:
     input_schema: dict
     output_indices: tuple
     description: str = ""
+    # True, or a function of the inputs, if the result changes between runs with the same inputs
+    rerun: bool | Callable = False
 
 
 class OpRegistry:
@@ -54,6 +57,7 @@ class OpRegistry:
         input_schema: dict,
         output_indices: tuple,
         description: str = "",
+        rerun: bool | Callable = False,
     ) -> Callable[[Callable], Callable]:
         """Decorator that registers a function as an operation on this registry."""
 
@@ -82,6 +86,7 @@ class OpRegistry:
                 input_schema=input_schema,
                 output_indices=output_indices,
                 description=description,
+                rerun=rerun,
             )
             self.schemas.append(input_schema)
             return fn
@@ -207,6 +212,41 @@ THEME_CHOICES: list[str] = [
 ]
 
 
+_WIDGET_TYPES = {"BOOLEAN": bool, "INT": int, "FLOAT": (int, float), "STRING": str}
+
+
+def _schema_inputs(schema: dict) -> list:
+    return [*schema.get("required", {}).items(), *schema.get("optional", {}).items()]
+
+
+def _type_name(definition: tuple) -> str:
+    return "COMBO" if isinstance(definition[0], (list, tuple)) else definition[0]
+
+
+def _feeds_shared_input(op_inputs: dict, linked: set, name: str, own_name: str, own: tuple, shared: tuple) -> bool:
+    """True if a workflow from before 0.7.0 still passes this input under its shared name."""
+    if name not in op_inputs or own_name in linked:
+        return False
+    if _type_name(own) in _WIDGET_TYPES:
+        if own_name not in op_inputs:
+            return True
+        if op_inputs[own_name] != own[1].get("default"):
+            return False
+    elif own_name in op_inputs:
+        return False
+    if name in linked:
+        return True
+    value, shared_type = op_inputs[name], _type_name(shared)
+    # a value that is not of the shared widget's type came in through a link
+    if not isinstance(value, _WIDGET_TYPES.get(shared_type, ())):
+        return True
+    types = (_type_name(own), shared_type)
+    if types == ("FLOAT", "INT"):  # a noise amount of 0 or 1; the shared default 150 is out of range
+        return own[1]["min"] <= value <= own[1]["max"]
+    # numbers typed into a text input that used to show up as a number widget
+    return types == ("STRING", "FLOAT") and value != shared[1].get("default")
+
+
 class MegaPackNodeBase:
     """Shared base class for all Utility-MegaPack node classes.
 
@@ -232,21 +272,55 @@ class MegaPackNodeBase:
             raise RuntimeError(f"{cls.__name__}.REGISTRY has no registered operations")
 
         required: dict = {"mode": (op_ids, {"default": op_ids[0]})}
-        optional: dict = {}
-
-        for schema in cls.REGISTRY.schemas:
-            for section_key in ("required", "optional"):
-                for widget_name, widget_def in schema.get(section_key, {}).items():
-                    # Per-op widgets all live in optional; each op only receives its own (see process).
-                    if widget_name not in optional:
-                        optional[widget_name] = widget_def
+        # Per-op widgets all live in optional; each op only receives its own (see process).
+        optional, _ = cls._op_widgets()
 
         # Theme widget last in required.
         required["theme"] = (THEME_CHOICES, {"default": "(use pack default)"})
 
-        return {"required": required, "optional": optional}
+        # Lets process() see which inputs are linked. Not named "prompt": filename_format has that input.
+        hidden = {"_dynprompt": "DYNPROMPT", "_node_id": "UNIQUE_ID"}
+        return {"required": required, "optional": optional, "hidden": hidden}
 
-    def process(self, *, mode: str, theme: str, **op_inputs) -> tuple:
+    @classmethod
+    def _op_widgets(cls) -> tuple:
+        """Return (widgets, names): the node's widgets, and which one each (op_id, input) reads.
+
+        Ops that use the same input name share a widget. An op that needs another type gets a
+        widget of its own, named after that type and added last, so the positional widget values
+        of saved workflows keep their place. The tooltips of both list the modes that read them.
+        """
+        widgets: dict = {}
+        for schema in cls.REGISTRY.schemas:
+            for name, definition in _schema_inputs(schema):
+                widgets.setdefault(name, definition)
+        names: dict = {}
+        readers: dict = {}
+        split = set()
+        for op in cls.REGISTRY.ops.values():
+            for name, definition in _schema_inputs(op.input_schema):
+                own, shared = _type_name(definition), _type_name(widgets[name])
+                key = name
+                if own != shared:
+                    key = f"{name}_{own.lower()}"
+                    widgets.setdefault(key, definition)
+                    split.update((name, key))
+                names[op.op_id, name] = key
+                readers.setdefault(key, []).append(op.op_id)
+        for key in split & readers.keys():
+            kind, options = widgets[key]
+            widgets[key] = (kind, {**options, "tooltip": "Used by: " + ", ".join(readers[key])})
+        return widgets, names
+
+    @classmethod
+    def IS_CHANGED(cls, mode=None, **op_inputs):
+        op = cls.REGISTRY.ops.get(mode)
+        rerun = op is not None and op.rerun
+        if callable(rerun):
+            rerun = rerun(op_inputs)
+        return float("nan") if rerun else ""
+
+    def process(self, *, mode: str, theme: str, _dynprompt=None, _node_id=None, **op_inputs) -> tuple:
         """Dispatch to the registered op identified by `mode`.
 
         `theme` is accepted for ComfyUI widget-binding but ignored on the Python side
@@ -260,9 +334,20 @@ class MegaPackNodeBase:
             )
 
         # ComfyUI sends every widget of the node; pass the op only the inputs it declares
-        names = {*op.input_schema.get("required", {}), *op.input_schema.get("optional", {})}
+        widgets, names = self._op_widgets()
+        node_inputs = _dynprompt.get_node(_node_id)["inputs"] if _dynprompt is not None else {}
+        linked = {name for name, value in node_inputs.items() if isinstance(value, list)}
+        kwargs = {}
+        for name, definition in _schema_inputs(op.input_schema):
+            key = names[op.op_id, name]
+            if key != name and _feeds_shared_input(op_inputs, linked, name, key, widgets[key], widgets[name]):
+                key = name
+            if key in op_inputs:
+                kwargs[name] = op_inputs[key]
+            elif _type_name(definition) not in (*_WIDGET_TYPES, "COMBO") and "default" in definition[1]:
+                kwargs[name] = copy.copy(definition[1]["default"])
         try:
-            op_result = op.callable(self, **{k: v for k, v in op_inputs.items() if k in names})
+            op_result = op.callable(self, **kwargs)
         except OutputNotProducedError:
             raise
         except Exception as exc:

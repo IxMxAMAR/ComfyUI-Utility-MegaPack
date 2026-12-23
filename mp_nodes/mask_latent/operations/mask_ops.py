@@ -56,11 +56,14 @@ def mask_erode(self, mask, kernel_size=3):
     # Force odd kernel: even kernels produce asymmetric padding
     # (`pad = k//2` then output shape = H + 1, crashing downstream nodes
     # that assume matching dimensions).
+    kernel_size = min(int(kernel_size), 1000)
     if kernel_size % 2 == 0:
         kernel_size += 1
     m = _ensure_3d_mask(mask).unsqueeze(1)
     pad = kernel_size // 2
-    out = -F.max_pool2d(-m, kernel_size=kernel_size, stride=1, padding=pad)
+    # Rows, then columns: same result as a square kernel, whose cost grows with its area.
+    out = F.max_pool2d(-m, kernel_size=(kernel_size, 1), stride=1, padding=(pad, 0))
+    out = -F.max_pool2d(out, kernel_size=(1, kernel_size), stride=1, padding=(0, pad))
     return (out.squeeze(1),)
 
 
@@ -76,11 +79,13 @@ def mask_erode(self, mask, kernel_size=3):
     description="Max pooling dilates the mask (grows white regions).",
 )
 def mask_dilate(self, mask, kernel_size=3):
+    kernel_size = min(int(kernel_size), 1000)
     if kernel_size % 2 == 0:
         kernel_size += 1
     m = _ensure_3d_mask(mask).unsqueeze(1)
     pad = kernel_size // 2
-    out = F.max_pool2d(m, kernel_size=kernel_size, stride=1, padding=pad)
+    out = F.max_pool2d(m, kernel_size=(kernel_size, 1), stride=1, padding=(pad, 0))
+    out = F.max_pool2d(out, kernel_size=(1, kernel_size), stride=1, padding=(0, pad))
     return (out.squeeze(1),)
 
 
@@ -96,11 +101,12 @@ def mask_dilate(self, mask, kernel_size=3):
 )
 def mask_blur(self, mask, radius=4.0):
     m = _ensure_3d_mask(mask)
+    radius = min(1000.0, max(0.0, float(radius)))
     out_frames = []
     for i in range(m.shape[0]):
         # Lift to 3-channel image, run PIL gaussian, drop to 1 channel.
         m_3c = m[i].unsqueeze(-1).expand(-1, -1, 3)
-        pil = tensor_to_pil(m_3c.unsqueeze(0)).filter(ImageFilter.GaussianBlur(radius=float(radius)))
+        pil = tensor_to_pil(m_3c.unsqueeze(0)).filter(ImageFilter.GaussianBlur(radius=radius))
         out_frames.append(pil_to_tensor(pil)[0, ..., 0])
     return (torch.stack(out_frames, dim=0),)
 

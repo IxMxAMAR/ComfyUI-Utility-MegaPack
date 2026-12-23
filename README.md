@@ -1,8 +1,8 @@
 # ComfyUI-Utility-MegaPack
 
-Comprehensive utility node pack for ComfyUI — **167 operations across 7 functional nodes** plus a smoke-test node, with **15 swappable visual themes** that can be applied per-node, pack-wide, or globally across every ComfyUI node.
+Comprehensive utility node pack for ComfyUI — **163 operations across 7 functional nodes** plus a smoke-test node, with **15 swappable visual themes** that can be applied per-node, pack-wide, or globally across every ComfyUI node.
 
-**Status:** v0.5.0 — file inputs are confined to ComfyUI's input, output and temp folders. See [CHANGELOG.md](CHANGELOG.md) for details.
+**Status:** v0.7.0 — file inputs are confined to ComfyUI's input, output and temp folders, and the pack makes no network requests. See [CHANGELOG.md](CHANGELOG.md) for details.
 
 ## Install
 
@@ -10,12 +10,11 @@ Drop this directory into `ComfyUI/custom_nodes/` and restart ComfyUI. Required P
 
 ```
 numpy>=1.24,<3
-Pillow>=10.0,<13
-requests>=2.31,<3
-simpleeval>=0.9,<2
-Jinja2>=3.1,<4
+Pillow>=10.0
+simpleeval>=1.0,<2
+Jinja2>=3.1.6,<4
 PyYAML>=6.0,<7
-cryptography>=42.0,<46
+cryptography>=42.0
 ```
 
 `pip install -e .` from the package root installs them.
@@ -33,6 +32,9 @@ All nodes appear under the `Utility-MegaPack/` menu in ComfyUI. Each node has a 
 | **IO & Workflow** | 19 | Filesystem (mkdir/exists/glob/copy/move/delete) — confined to ComfyUI's input/output/temp. Path ops. Save image with manifest sidecar (now confined). Filename builder. Notify (console). Workflow stop / assert. Sweep parameter range. Watch folder. System stats (RAM/disk/GPU). **NEW v0.3:** `save_images_zip`. |
 | **Convenience** | 14 | Universal reroute, multi-output split (1→5), switch, gate, counter, timer, debug print, pin selector, preset save/load, side-by-side compare, workflow note, value select. |
 | **Models & Sampling** | 15 | Read .safetensors metadata (no model load). Model fingerprint hash. List installed models in folder. LoRA trigger-word extractor. Aspect ratio picker (8 presets, now /8-snapped). SDXL bucket picker (9 official sizes). Model resolution picker (SD 1.5, Qwen-Image aspect ratios, Wan 2.1/2.2 720P sizes). Snap to multiple. Megapixel calculator. Seed cycle. Multi-seed batch. Seed history. Sampler / scheduler pickers (full ComfyUI sampler and scheduler lists). Sampler params bundle. |
+
+Some modes use the same input name with different types. Those modes read an input named after the type, at the end of the node: `a_float` / `b_float` for math and Compare, `a_int` / `b_int` for bitwise modes, `a_string` / `b_string` and `value_string` for text, `data_list` for list modes, `amount_float` for Noise Add and Film Grain, `threshold_int` for Sharpen.
+The plain `a` and `b` on the Programming node are the on/off inputs of the `bool_*` modes. The tooltip of each of these inputs lists the modes that use it.
 
 ## Themes
 
@@ -99,8 +101,8 @@ Hard rules:
 ## Tests
 
 ```
-pytest                      # 414 Python tests
-npm test                    # 26 JS tests (Vitest + jsdom)
+pytest                      # Python tests
+npm test                    # JS tests (Vitest + jsdom)
 ```
 
 CI (GitHub Actions) runs the Python suite on Python 3.10, 3.11, and 3.12 against ubuntu-latest.

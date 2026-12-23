@@ -73,6 +73,7 @@ def load_image_path(self, path):
         "pattern": ("STRING", {"default": "*.png"}),
     }},
     output_indices=(0, 2, 3, 4),
+    rerun=True,
     description="Load the most recent file matching a glob pattern inside ComfyUI's input, output or temp folder (relative patterns start in input).",
 )
 def load_image_glob(self, pattern):
@@ -92,6 +93,7 @@ def load_image_glob(self, pattern):
         "seed": ("INT", {"default": -1, "min": -1, "max": 0xFFFFFFFF}),
     }},
     output_indices=(0, 2, 3, 4),
+    rerun=lambda inputs: inputs.get("seed") == -1,
     description="Pick a random image from the folder. seed = -1 means non-deterministic.",
 )
 def load_image_random_from_folder(self, folder, seed=-1):
@@ -108,6 +110,7 @@ def load_image_random_from_folder(self, folder, seed=-1):
     category="Loaders",
     input_schema={"required": {"folder": ("STRING", {"default": ""})}},
     output_indices=(0, 2, 3, 4),
+    rerun=True,
     description="Load the most recently modified image in the folder.",
 )
 def load_image_last_saved(self, folder):

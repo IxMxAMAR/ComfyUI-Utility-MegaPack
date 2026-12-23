@@ -151,3 +151,32 @@ class TestLatentOps:
         assert out["samples"].shape == (1, 16, 5, 12, 4)
         assert out["samples"][0, 0, 0, 6, 2] == 1.0
         assert out["samples"][0, 0, 0, 0, 0] == 0.0
+
+
+class TestExtremeLinkedValues:
+    """Links are not limited to a widget's range. Pillow crashes the process on some of these radii."""
+
+    @pytest.mark.parametrize("radius, used", [(float("nan"), 0.0), ("nan", 0.0), (float("inf"), 1000.0), (3e9, 1000.0), (-1e30, 0.0), (0, 0.0), (250.0, 250.0)])
+    def test_blur_radius_is_limited(self, small_mask, monkeypatch, radius, used):
+        from PIL import ImageFilter
+        seen = []
+        monkeypatch.setattr(ImageFilter, "GaussianBlur", lambda radius: seen.append(radius) or ImageFilter.BLUR)
+        run("mask_blur", mask=small_mask, radius=radius)
+        assert seen == [used]
+
+    @pytest.mark.parametrize("mode", ["mask_erode", "mask_dilate"])
+    def test_kernel_is_limited(self, small_mask, monkeypatch, mode):
+        import torch.nn.functional as F
+        real, seen = F.max_pool2d, []
+        monkeypatch.setattr(F, "max_pool2d", lambda m, **kwargs: seen.append(kwargs["kernel_size"]) or real(m, **kwargs))
+        run(mode, mask=small_mask, kernel_size=10**9)
+        assert seen == [(1001, 1), (1, 1001)]
+
+    @pytest.mark.parametrize("size", [1, 2, 3, 5, 32])
+    def test_result_of_a_square_kernel(self, size):
+        import torch.nn.functional as F
+        mask = torch.rand((2, 20, 13))
+        square = size + 1 - size % 2
+        pooled = F.max_pool2d(mask, square, 1, square // 2)
+        assert torch.equal(run("mask_dilate", mask=mask, kernel_size=size)[0], pooled)
+        assert torch.equal(run("mask_erode", mask=mask, kernel_size=size)[0], -F.max_pool2d(-mask, square, 1, square // 2))

@@ -15,6 +15,7 @@ from .filesystem import _require_confined
         "disk_path": ("STRING", {"default": "."}),
     }},
     output_indices=(1,),
+    rerun=True,
     description="Disk usage of a folder inside ComfyUI's input, output or temp folders (relative paths start in input). Returns DICT with `ram_total_mb`, `ram_avail_mb`, `disk_total_gb`, `disk_free_gb`, `gpu_*` if torch.cuda available.",
 )
 def system_stats(self, disk_path="."):

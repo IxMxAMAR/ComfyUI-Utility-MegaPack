@@ -46,6 +46,8 @@ reserve({"required": {
         "extension": ("STRING", {"default": "png"}),
     }},
     output_indices=(0,),
+    # a linked input is None here
+    rerun=lambda inputs: inputs.get("template", "") is None or "time}" in str(inputs.get("template")),
     description="Tokens: {date}, {time}, {datetime}, {seed}, {prompt_slug}, {ext}.",
 )
 def filename_format(self, template, seed=0, prompt="", extension="png"):
@@ -147,7 +149,7 @@ def workflow_stop(self, condition, message="stopped by Utility-MegaPack"):
 )
 def workflow_assert(self, condition, message="assertion failed"):
     if not condition:
-        raise AssertionError(message)
+        raise AssertionError(message or "assertion failed")
     return ("ok",)
 
 
@@ -169,6 +171,8 @@ def sweep_param(self, start, stop, step=0.1):
     out = []
     v = float(start)
     while v < float(stop) + 1e-12:
+        if len(out) >= 100_000:
+            raise ValueError("sweep has more than 100000 values")
         out.append(round(v, 6))
         v += float(step)
     return ({"values": out, "count": len(out)},)
@@ -184,6 +188,7 @@ def sweep_param(self, start, stop, step=0.1):
         "extensions": ("STRING", {"default": ".png,.jpg,.jpeg,.webp"}),
     }},
     output_indices=(0,),
+    rerun=True,
     description="Return the most-recent file matching extensions. wait_seconds polls until something appears.",
 )
 def watch_folder_next(self, folder, wait_seconds=0.0, extensions=".png,.jpg,.jpeg,.webp"):
@@ -193,7 +198,7 @@ def watch_folder_next(self, folder, wait_seconds=0.0, extensions=".png,.jpg,.jpe
     if not os.path.isdir(folder):
         raise NotADirectoryError(f"folder not found: {folder!r}")
     exts = tuple(e.strip().lower() for e in extensions.split(",") if e.strip())
-    deadline = time.monotonic() + float(wait_seconds)
+    deadline = time.monotonic() + min(60.0, max(0.0, float(wait_seconds)))
     while True:
         files = [
             p for p in (os.path.join(folder, f) for f in os.listdir(folder))
@@ -238,6 +243,7 @@ def save_images_zip(self, images, output_path, name_prefix="img", format="png", 
     batch = images.shape[0]
     ext = format.lower()
     pil_format = {"png": "PNG", "jpg": "JPEG", "webp": "WEBP"}[ext]
+    safe_prefix = re.split(r"[\\/:]", str(name_prefix))[-1]
 
     with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for i in range(batch):
@@ -246,7 +252,7 @@ def save_images_zip(self, images, output_path, name_prefix="img", format="png", 
             buf = io.BytesIO()
             save_kwargs = {"quality": 92} if pil_format != "PNG" else {}
             pil.save(buf, format=pil_format, **save_kwargs)
-            zf.writestr(f"{name_prefix}_{i:04d}.{ext}", buf.getvalue())
+            zf.writestr(f"{safe_prefix}_{i:04d}.{ext}", buf.getvalue())
         try:
             parsed = _json.loads(manifest_json) if manifest_json else {}
         except _json.JSONDecodeError:

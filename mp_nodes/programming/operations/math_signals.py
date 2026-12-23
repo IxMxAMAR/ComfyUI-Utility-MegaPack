@@ -145,6 +145,7 @@ def stats_std(self, values):
         "seed": ("INT", {"default": -1, "min": -1, "max": 0xFFFFFFFF}),
     }},
     output_indices=(2,),
+    rerun=lambda inputs: inputs.get("seed") == -1,
     description="seed = -1 means non-deterministic; otherwise reproducible.",
 )
 def random_uniform(self, lo, hi, seed=-1):

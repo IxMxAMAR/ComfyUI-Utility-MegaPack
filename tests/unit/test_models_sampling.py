@@ -234,3 +234,7 @@ class TestSamplerLists:
 
     def test_new_scheduler_passes_through(self):
         assert run("scheduler_pick", scheduler="kl_optimal")[3] == "kl_optimal"
+
+    def test_multi_seed_count_is_limited(self):
+        assert run("multi_seed_batch", base_seed=2**40 + 5, count=300)[8]["seeds"][:2] == [5, 6]
+        assert run("multi_seed_batch", base_seed=0, count=300)[8]["count"] == 256

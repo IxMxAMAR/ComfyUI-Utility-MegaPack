@@ -248,3 +248,30 @@ class TestSystem:
         assert isinstance(info, dict)
         # Disk should always be reported on a real path
         assert "disk_total_gb" in info
+
+
+class TestLimits:
+    def test_sweep_stops_at_100000_values(self):
+        assert run("sweep_param", start=0.0, stop=9.9999, step=0.0001)[1]["count"] == 100_000
+        with pytest.raises(RuntimeError, match="more than 100000 values"):
+            run("sweep_param", start=0.0, stop=11.0, step=0.0001)
+
+    @pytest.mark.parametrize("wait, slept", [(float("inf"), 60.0), (float("nan"), 0.0), (-1.0, 0.0), (2.0, 2.0)])
+    def test_watch_folder_waits_a_minute_at_most(self, tmp_path, monkeypatch, wait, slept):
+        from mp_nodes.io_workflow.operations import workflow
+        clock = MagicMock(now=0.0)
+
+        def sleep(seconds):
+            clock.now += seconds
+            assert clock.now <= 61
+
+        clock.sleep, clock.monotonic = sleep, lambda: clock.now
+        monkeypatch.setattr(workflow, "time", clock)
+        assert run("watch_folder_next", folder=str(tmp_path), wait_seconds=wait)[0] == ""
+        assert clock.now == slept
+
+    def test_zip_prefix_from_a_number(self, tmp_path):
+        import zipfile
+        path = run("save_images_zip", images=torch.zeros((1, 4, 4, 3)), output_path=str(tmp_path / "n.zip"), name_prefix=7)[0]
+        with zipfile.ZipFile(path) as zf:
+            assert "7_0000.png" in zf.namelist()

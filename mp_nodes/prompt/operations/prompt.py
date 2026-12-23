@@ -6,16 +6,16 @@ import random
 import re
 
 from jinja2 import StrictUndefined
-from jinja2.sandbox import SandboxedEnvironment
 
 from ...io_workflow.operations.filesystem import _require_confined
+from ...shared.limits import LimitedSandboxedEnvironment
 from .. import op
 
 
-# SandboxedEnvironment blocks the attribute-walk pivot
+# The sandbox blocks the attribute-walk pivot
 # (`__class__.__bases__...`) so a shared workflow can't escalate template
 # rendering into Python execution.
-_jinja = SandboxedEnvironment(autoescape=False, undefined=StrictUndefined, keep_trailing_newline=False)
+_jinja = LimitedSandboxedEnvironment(autoescape=False, undefined=StrictUndefined, keep_trailing_newline=False)
 
 
 _NEGATIVE_PRESETS = {
@@ -85,6 +85,7 @@ _WILDCARD_RE = re.compile(r"__([a-zA-Z_][a-zA-Z0-9_]*)__")
         "seed": ("INT", {"default": -1, "min": -1, "max": 0xFFFFFFFF}),
     }},
     output_indices=(0,),
+    rerun=lambda inputs: inputs.get("seed") == -1,
     description='Replace each __key__ with a random pick from wildcards_json[key]. Each occurrence is sampled independently.',
 )
 def wildcard_expand(self, text, wildcards_json="{}", seed=-1):

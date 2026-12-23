@@ -88,6 +88,7 @@ def gate_passthrough(self, value, condition=True):
         "reset": ("BOOLEAN", {"default": False}),
     }},
     output_indices=(0,),
+    rerun=True,
     description="Per-key counter. Returns the new value after incrementing by `step`.",
 )
 def counter_inc(self, key, step=1, reset=False):
@@ -103,6 +104,7 @@ def counter_inc(self, key, step=1, reset=False):
     category="Convenience",
     input_schema={"required": {"key": ("STRING", {"default": "default"})}},
     output_indices=(0,),
+    rerun=True,
     description="Start a named timer. Returns the start timestamp.",
 )
 def timer_start(self, key):
@@ -117,6 +119,7 @@ def timer_start(self, key):
     category="Convenience",
     input_schema={"required": {"key": ("STRING", {"default": "default"})}},
     output_indices=(0,),
+    rerun=True,
     description="Return seconds elapsed since timer_start was called for `key`. -1 if no such timer.",
 )
 def timer_elapsed(self, key):

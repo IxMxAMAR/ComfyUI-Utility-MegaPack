@@ -88,11 +88,13 @@ def quality_degrade_jpeg(self, image, quality=30):
         "seed": ("INT", {"default": -1, "min": -1, "max": 0xFFFFFFFF}),
     }},
     output_indices=(0,),
+    rerun=lambda inputs: inputs.get("seed") == -1,
     description="Slice the image into horizontal strips and shift each by a random offset.",
 )
 def glitch_shift(self, image, strips=8, max_shift=16, seed=-1):
     rng = _random.Random() if seed == -1 else _random.Random(seed)
     h = image.shape[1]
+    strips = min(int(strips), 64)
     strip_h = max(1, h // strips)
     out = image.clone()
     for s in range(strips):
@@ -166,7 +168,8 @@ def halftone_dots(self, image, dot_size=6):
 def frequency_separation(self, image, blur_radius=8, output_kind="high_frequency"):
     from PIL import ImageFilter
     pil = tensor_to_pil(image)
-    blurred = pil.filter(ImageFilter.GaussianBlur(radius=int(blur_radius)))
+    radius = int(min(1000.0, max(0.0, float(blur_radius))))
+    blurred = pil.filter(ImageFilter.GaussianBlur(radius=radius))
     low = pil_to_tensor(blurred)
     if output_kind == "low_frequency":
         return (low,)

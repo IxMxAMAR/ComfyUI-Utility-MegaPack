@@ -237,3 +237,29 @@ class TestInspect:
         hist = json.loads(out)
         assert "r" in hist and "g" in hist and "b" in hist
         assert len(hist["r"]) == 32
+
+
+class TestExtremeLinkedValues:
+    """Links are not limited to a widget's range. Pillow crashes the process on some of these radii."""
+
+    @pytest.mark.parametrize("radius, used", [(float("nan"), 0.0), ("nan", 0.0), (float("inf"), 1000.0), (3e9, 1000.0), (-1e30, 0.0), (0, 0.0), (250.0, 250.0)])
+    @pytest.mark.parametrize("mode, name, kernel", [
+        ("blur_gaussian", "radius", "GaussianBlur"),
+        ("sharpen_unsharp", "radius", "UnsharpMask"),
+        ("frequency_separation", "blur_radius", "GaussianBlur"),
+    ])
+    def test_radius_is_limited(self, gradient_image, monkeypatch, mode, name, kernel, radius, used):
+        from PIL import ImageFilter
+        seen = []
+        monkeypatch.setattr(ImageFilter, kernel, lambda radius, **kwargs: seen.append(radius) or ImageFilter.BLUR)
+        run(mode, image=gradient_image, **{name: radius})
+        assert seen == [used]
+
+    def test_posterize_bits(self, gradient_image):
+        assert torch.equal(run("posterize", image=gradient_image, bits=12)[0], run("posterize", image=gradient_image, bits=8)[0])
+        assert torch.equal(run("posterize", image=gradient_image, bits=-1000)[0], run("posterize", image=gradient_image, bits=1)[0])
+
+    def test_glitch_strips(self):
+        image = torch.rand((1, 256, 8, 3))
+        most = run("glitch_shift", image=image, strips=64, seed=7)[0]
+        assert torch.equal(run("glitch_shift", image=image, strips=5000, seed=7)[0], most)

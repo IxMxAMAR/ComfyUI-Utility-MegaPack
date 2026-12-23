@@ -5,6 +5,52 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] — 2026-12-23
+
+### Fixed
+
+- **25 modes got inputs of the wrong type.** For Math Add and the other math modes, use `a_float` and
+  `b_float` at the end of the node; the old `a` and `b` switches are for the on/off logic modes. Modes
+  that share an input name used to share one widget, with the type of whichever mode came first: Math
+  Add turned 5 and 7 into on/off and returned 2, Noise and Film Grain rounded `amount` to whole
+  numbers, and list, dict, mask and latent modes refused links. These modes now read their own
+  widgets, named after the type (`a_float`, `a_int`, `a_string`, `amount_float`, `value_string`,
+  `data_list`, `b_mask`, ...). The tooltip of each of these widgets lists the modes that use it.
+- Saved workflows: links to the old inputs still work, and so do noise amounts of 0 and 1 and numbers
+  typed into `value` for Dict Set and Switch / Case. The exception is a typed 0, which looks like an
+  untouched widget: enter it in `value_string`, or link a number. On/off values set for math, bitwise, compare and
+  text modes are not carried over and must be entered again in the new widgets.
+- The Sharpen `threshold` now works: it has its own widget, `threshold_int` (0 to 255). The old one only
+  went from 0 to 1. The new widget starts at 0, the value Sharpen used before.
+- These modes run on every queue instead of repeating the first result: Counter, timer, Seed Cycle
+  (`random`), Seed History, Watch Folder, Load Image (last saved), Load Image (glob), System Stats,
+  FS Exists, FS Glob, Filename Format with a time in it, and Eval Expression with `rand` in it.
+  Seed Cycle and Filename Format also do so when `cycle_mode` or `template` is linked.
+- With the seed set to -1, Load Image (random from folder), Random Uniform, Wildcard Expand and Glitch
+  also run on every queue, **and so do all nodes after them**. Set a fixed seed to keep results
+  cached. A linked seed does not trigger this.
+- A blur radius that is not a number, or is extremely large, crashed ComfyUI in Blur, Sharpen, Mask
+  Blur and Frequency Separation. The radius is now limited to 0 to 1000.
+- Linked values far outside a widget's range no longer keep these modes running without end: Sweep
+  Parameter stops with an error after 100,000 values, Multi-Seed Batch makes at most 256 seeds, Glitch
+  at most 64 strips, Watch Folder waits at most 60 seconds, Posterize uses 1 to 8 bits, and Mask Erode
+  and Dilate use a kernel of at most 1001. Erode and Dilate are also faster with large kernels.
+- List and dict inputs that are not connected use the default the mode declares, so Dict Merge works
+  with one dict.
+- Save Images to ZIP accepts a number linked to `name_prefix`.
+- Workflow Assert always says why it stopped.
+- Removed the upper limits on `cryptography` and `Pillow`, so installing the pack no longer
+  downgrades them. Tested with cryptography 51 and Pillow 13.
+- The dependency list in the README matches `pyproject.toml` again.
+
+### Security
+
+- Requires Jinja2 3.1.6, which closes known sandbox escapes in template rendering.
+- Expressions and both Jinja2 template modes reject powers and products with very large whole-number
+  results, which could block ComfyUI. Other slow expressions and templates are still possible.
+- Save Images to ZIP uses only the last part of `name_prefix`, so archive members can't point outside
+  the folder they are extracted to.
+
 ## [0.6.0] — 2026-12-01
 
 ### Removed

@@ -36,7 +36,9 @@ def pixelate(self, image, block_size=8):
     output_indices=(0,),
 )
 def blur_gaussian(self, image, radius=2.0):
-    pil = tensor_to_pil(image).filter(ImageFilter.GaussianBlur(radius=float(radius)))
+    # Pillow crashes on NaN and huge radii; max(0.0, nan) is 0.0
+    radius = min(1000.0, max(0.0, float(radius)))
+    pil = tensor_to_pil(image).filter(ImageFilter.GaussianBlur(radius=radius))
     return (pil_to_tensor(pil),)
 
 
@@ -48,13 +50,14 @@ def blur_gaussian(self, image, radius=2.0):
         "image": ("IMAGE", {}),
         "radius": ("FLOAT", {"default": 2.0, "min": 0.1, "max": 50.0}),
         "amount": ("INT", {"default": 150, "min": 0, "max": 500}),
-        "threshold": ("INT", {"default": 3, "min": 0, "max": 255}),
+        "threshold": ("INT", {"default": 0, "min": 0, "max": 255}),
     }},
     output_indices=(0,),
 )
 def sharpen_unsharp(self, image, radius=2.0, amount=150, threshold=3):
+    radius = min(1000.0, max(0.0, float(radius)))
     pil = tensor_to_pil(image).filter(
-        ImageFilter.UnsharpMask(radius=float(radius), percent=int(amount), threshold=int(threshold))
+        ImageFilter.UnsharpMask(radius=radius, percent=int(amount), threshold=int(threshold))
     )
     return (pil_to_tensor(pil),)
 

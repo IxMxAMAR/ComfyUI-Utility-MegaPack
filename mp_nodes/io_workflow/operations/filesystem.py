@@ -128,6 +128,7 @@ def fs_mkdir(self, path, exist_ok=True):
     category="Filesystem",
     input_schema={"required": {"path": ("STRING", {"default": ""})}},
     output_indices=(1,),
+    rerun=True,
     description="Returns DICT with `is_file`, `is_dir`, `exists`, `size_bytes`.",
 )
 def fs_exists(self, path):
@@ -153,6 +154,7 @@ def fs_exists(self, path):
         "recursive": ("BOOLEAN", {"default": False}),
     }},
     output_indices=(1,),
+    rerun=True,
     description="Returns DICT with `matches` (list) and `count`. Relative patterns start in the input folder.",
 )
 def fs_glob(self, pattern, recursive=False):

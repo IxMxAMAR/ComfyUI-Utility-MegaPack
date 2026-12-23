@@ -1,13 +1,27 @@
 """Control flow primitives: for/while/if/eval/compare/null-coalesce/switch."""
 
+import ast
 import json
+import re
 
-from simpleeval import SimpleEval, NameNotDefined
+from simpleeval import SimpleEval, NameNotDefined, safe_mult, safe_power
 
+from ...shared.limits import check_power, check_product
 from .. import op
 
 
 _MAX_ITERS_HARD_CEILING = 100_000
+
+
+def _power(a, b):
+    # simpleeval allows 4000000**4000000, which blocks for half a minute
+    check_power(a, b)
+    return safe_power(a, b)
+
+
+def _mult(a, b):
+    check_product(a, b)
+    return safe_mult(a, b)
 
 
 def _safe_eval(expr: str, names: dict | None = None):
@@ -15,6 +29,8 @@ def _safe_eval(expr: str, names: dict | None = None):
     if "__" in expr:
         raise ValueError("expression contains forbidden '__' substring")
     s = SimpleEval(names=names or {})
+    s.operators[ast.Pow] = _power
+    s.operators[ast.Mult] = _mult
     return s.eval(expr)
 
 
@@ -101,6 +117,7 @@ def compare(self, a, op, b):
         "vars_json": ("STRING", {"default": "{}"}),
     }},
     output_indices=(6,),
+    rerun=lambda inputs: re.search(r"\brand(int)?\b", str(inputs.get("expr"))) is not None,
     description="Sandboxed expression evaluator (simpleeval). `vars_json` is parsed as JSON for variable bindings.",
 )
 def eval_expr(self, expr, vars_json="{}"):
